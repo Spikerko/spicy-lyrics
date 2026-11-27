@@ -240,6 +240,14 @@ export const EXPERIMENTS = [
     default: true,
     pageClass: "Exp_GroupedViewControls",
   },
+  {
+    id: "christmas",
+    category: "background",
+    label: "Christmas",
+    description:
+      "Shows the Christmas tab in Settings: falling snow, frosted edges and icy lyrics on Christmas songs. Disable to hide the tab and turn all of it off.",
+    default: true,
+  },
 ] as const satisfies readonly Experiment[];
 
 /** A registry entry, narrowed to its literal `id`. */

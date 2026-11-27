@@ -43,6 +43,7 @@ export const REVIEWER_EXPERIMENTS_OFF: readonly ExperimentId[] = [
   "canvasImmersive",
   "npvCanvasBackground",
   "nextUpCard",
+  "christmas",
 ];
 
 export const REVIEWER_LOCK_REASON = "Locked while TTML Reviewer is on.";

@@ -22,6 +22,7 @@ import {
   searchTerms,
 } from "./model.ts";
 import { playbackSection } from "./PlaybackSection.tsx";
+import { $christmasEnabled, christmasSection } from "../../DynamicBG/Seasonal/ChristmasSnowSettings.tsx";
 import { ReviewerPane, reviewerSection } from "./ReviewerSection.tsx";
 
 const aboutSection: SectionDef = {
@@ -37,6 +38,7 @@ const SECTIONS: SectionDef[] = [
   playbackSection,
   interfaceSection,
   appearanceSection,
+  christmasSection,
   experimentsSection,
   advancedSection,
   bugReportSection,
@@ -44,7 +46,9 @@ const SECTIONS: SectionDef[] = [
   aboutSection,
 ];
 
-const sectionById = (id: SectionId) => SECTIONS.find((s) => s.id === id) ?? SECTIONS[0];
+const shownSections = () => SECTIONS.filter((s) => s.$shown?.get() ?? true);
+
+const sectionById = (id: SectionId) => shownSections().find((s) => s.id === id) ?? SECTIONS[0];
 
 // Reopening the panel lands on the tab it was closed on, for the rest of the session.
 let lastTab: SectionId = SECTIONS[0].id;
@@ -99,7 +103,7 @@ interface SearchHit {
 }
 
 function search(query: string): SearchHit[] {
-  return SECTIONS.flatMap((section) => {
+  return shownSections().flatMap((section) => {
     const matched = (section.groups?.() ?? []).flatMap((group) =>
       group.settings.filter((setting) => matchesSetting(query, setting))
     );
@@ -116,8 +120,9 @@ export default function SettingsPanel() {
   // Experiments' rows are rebuilt from the overrides, so they re-render with them.
   useStore($experimentOverrides);
   const reviewerOn = useStore($ttmlReviewer);
+  useStore($christmasEnabled);
 
-  const [tab, setTab] = useState<SectionId>(() => {
+  const [openTab, setTab] = useState<SectionId>(() => {
     sectionById(lastTab).onEnter?.();
     return lastTab;
   });
@@ -151,7 +156,8 @@ export default function SettingsPanel() {
   const searching = searchTerms(query).length > 0;
   const hits = searching ? search(query) : [];
   const hitCount = hits.reduce((n, hit) => n + hit.settings.length, 0);
-  const section = sectionById(tab);
+  const section = sectionById(openTab);
+  const tab = section.id;
 
   const select = (id: SectionId, viaKeyboard = false) => {
     if (id !== tab || searching) {
@@ -227,7 +233,7 @@ export default function SettingsPanel() {
   };
 
   const onTabKeyDown = (event: React.KeyboardEvent) => {
-    const order = SECTIONS.map((s) => s.id);
+    const order = shownSections().map((s) => s.id);
     const at = order.indexOf(tab);
     const next =
       event.key === "ArrowDown"
@@ -300,9 +306,9 @@ export default function SettingsPanel() {
           aria-orientation="vertical"
           onKeyDown={onTabKeyDown}
         >
-          {SECTIONS.filter((s) => !s.secondary).map(renderTab)}
+          {shownSections().filter((s) => !s.secondary).map(renderTab)}
           <div className="sl-sp-tabs-divider" role="presentation" />
-          {SECTIONS.filter((s) => s.secondary).map(renderTab)}
+          {shownSections().filter((s) => s.secondary).map(renderTab)}
         </div>
       </nav>
 

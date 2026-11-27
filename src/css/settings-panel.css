@@ -1691,6 +1691,10 @@ sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
       opacity: 0;
     }
 
+    .sl-sp-pane-scroll {
+      scrollbar-color: transparent transparent;
+    }
+
     /* The card's tint would outline the rows that left. */
     .sl-sp-card {
       background: transparent;

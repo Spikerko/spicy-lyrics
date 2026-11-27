@@ -1,0 +1,73 @@
+@property --SnowTextStart {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --SnowTextEnd {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --SnowTextStrength {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #000;
+}
+
+.SpicySnow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+aside.spicy-dynamic-bg-in-this > .SpicySnow {
+  position: absolute;
+  z-index: auto;
+  overflow: hidden;
+  border-radius: var(--section-border-radius, 8px);
+}
+
+.SpicySnow.Visible {
+  opacity: 1;
+}
+
+.SpicySnow > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.SpicySnow > .SnowFlakes {
+  --SnowTextFeather: 80px;
+  --SnowTextStrength: #000;
+  --SnowTextAxis: to right;
+  transition:
+    --SnowTextStart 0.6s ease,
+    --SnowTextEnd 0.6s ease,
+    --SnowTextStrength 1s ease;
+  mask-image: linear-gradient(
+    var(--SnowTextAxis),
+    #000 calc(var(--SnowTextStart) - var(--SnowTextFeather)),
+    var(--SnowTextStrength) var(--SnowTextStart),
+    var(--SnowTextStrength) var(--SnowTextEnd),
+    #000 calc(var(--SnowTextEnd) + var(--SnowTextFeather))
+  );
+}
+
+.SpicySnow.AvoidText > .SnowFlakes {
+  --SnowTextStrength: rgba(0, 0, 0, 0.3);
+}
+
+#SpicyLyricsPage.Fullscreen .SpicySnow.AvoidText > .SnowFlakes {
+  --SnowTextStrength: rgba(0, 0, 0, 0.6);
+  --SnowTextFeather: 240px;
+}
+
+.SpicySnow.AvoidTextY > .SnowFlakes {
+  --SnowTextFeather: 40px;
+  --SnowTextAxis: to bottom;
+}
