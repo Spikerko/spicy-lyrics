@@ -77,7 +77,9 @@ const LOCAL_SOURCE_STALL_TIMEOUT = 500;
 // back to it. A run is broken by any gap longer than LOCAL_SOURCE_STALL_TIMEOUT,
 // not by individual polls that see no change: some clients refresh the source
 // only every few hundred ms, so a 60 Hz poll mostly sees the same value even
-// while it is advancing perfectly well. Counting consecutive *polls* instead
+// while it is advancing perfectly well. A source slower than
+// LOCAL_SOURCE_STALL_TIMEOUT can't be told from a stalled one and stays on the
+// player state. Counting consecutive *polls* instead
 // meant such a source could never win the clock back after one stall (a seek, a
 // repeat or the decoder starting up), leaving the lyrics on the player state,
 // which on local files runs up to ~1 s ahead of the audio after those events.
@@ -244,7 +246,7 @@ export const requestPositionSync = () => {
           // genuinely fresh samples, with no stall-length gap between them,
           // before handing the clock back keeps a source that twitches once
           // every few seconds from stepping the clock each time. A source that
-          // refreshes every poll, or every few hundred ms, completes the run
+          // refreshes faster than LOCAL_SOURCE_STALL_TIMEOUT completes the run
           // within a second of moving again (see LOCAL_SOURCE_RECOVERY_STREAK).
           if (isPlaying) {
             const changed = rawChangedSinceLastPoll;
@@ -362,6 +364,9 @@ export const requestPositionSync = () => {
         // The track changed while this poll was in flight; its position belongs
         // to the previous track.
         if ((SpotifyPlayer.GetUri() ?? null) !== requestedUri) return;
+        // A NaN would stick in normalizeProgress until a pause or track change;
+        // the last good sample keeps extrapolating instead.
+        if (!Number.isFinite(position.Position)) return;
         syncedPosition = { ...position, TrackUri: requestedUri };
       })
       // Without this the loop is one rejection away from stopping forever: the
