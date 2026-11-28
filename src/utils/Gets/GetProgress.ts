@@ -267,6 +267,9 @@ export const requestPositionSync = () => {
             const stalled =
               sampledAt - localSourceHealth.LastChangeAt >
               LOCAL_SOURCE_STALL_TIMEOUT;
+            // A stall ends the run; without this a long run from before it
+            // would hand the clock straight back on the next poll.
+            if (stalled) localSourceHealth.RunChanges = 0;
 
             if (
               localSourceHealth.UsingState &&
