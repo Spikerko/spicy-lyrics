@@ -25,14 +25,14 @@ Spicy Lyrics runs inside Spotify through Spicetify, which modifies the Spotify a
 
 The extension's code is open source under the [GNU AGPL v3](https://github.com/Spikerko/spicy-lyrics/blob/main/LICENSE), and that licence decides what you can do with the code.
 
-Our servers are a separate matter: only official Spicy Lyrics builds may use them. If you fork or modify the extension, run your own backend, unless we've given you written permission.
+Our servers are a separate matter: only official Spicy Lyrics builds may use them, unless we've given you written permission. If you fork or modify the extension, run your own backend, or use our developer API, which has its own terms.
 
 ## What you must not do
 
 - scrape lyrics or other data, or send automated or bulk requests
 - get around rate limits, checks or other protections, or probe our servers
 - overload or disrupt the service
-- use our servers from another app, a fork or a modified build without permission
+- use the servers behind the extension from another app, a fork or a modified build without permission (other apps can use our developer API instead)
 - republish, sell or share lyrics you get through Spicy Lyrics
 - use Spicy Lyrics to break the law
 
