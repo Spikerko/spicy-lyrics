@@ -1,7 +1,7 @@
 <!-- spicy-legal ver=1 -->
 # Terms of Service
 
-_Last updated: 26 November 2026_
+_Last updated: 29 November 2026_
 
 **The short version:** Spicy Lyrics is free. Use it for yourself, don't abuse our servers and don't republish the lyrics. It comes as is, and we're not part of Spotify. Your rights as a consumer under EU law always come first.
 

@@ -1,7 +1,7 @@
 <!-- spicy-legal ver=1 -->
 # Privacy Policy
 
-_Last updated: 26 November 2026_
+_Last updated: 29 November 2026_
 
 **The short version:** to show you lyrics, Spicy Lyrics sends our server the song you're playing, your Spotify app's access token and your IP address. We use them to get your lyrics and to protect the service from abuse. We keep hashed (scrambled) copies for minutes or hours, and never longer than 7 days. Logs of failed or suspicious requests are kept for up to 30 days, and an account or connection we restrict for abuse stays on file while the restriction lasts. We don't sell your data, show ads or track you.
 
