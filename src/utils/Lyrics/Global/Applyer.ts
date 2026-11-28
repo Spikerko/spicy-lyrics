@@ -25,8 +25,10 @@ import { SetNoLyricsSong } from "../../../components/Utils/QueueView.ts";
 import { ClearLyricsContentArrays, isRomanized } from "../lyrics.ts";
 import { PageContainer } from "../../../components/Pages/PageView.ts";
 import { CleanUpIsByCommunity } from "../Applyer/Credits/ApplyIsByCommunity.tsx";
+import { CleanUpLoadStats } from "../Applyer/Credits/LoadStats.ts";
 import { SpotifyPlayer } from "../../../components/Global/SpotifyPlayer.ts";
 import { HideLyricsSkeleton, IsLyricsSkeletonEnabled, PaintLyricsSkeleton } from "../LyricsSkeleton.ts";
+import { ClientCheckYield } from "../../ClientCheck/index.ts";
 
 /**
  * Union type for all lyrics data types
@@ -69,6 +71,8 @@ export default async function ApplyLyrics(lyricsContent: FetchLyricsResult): Pro
   const currentUri = SpotifyPlayer.GetUri();
   if (requestedUri && currentUri && requestedUri !== currentUri) return;
 
+  ClientCheckYield();
+
   // Every apply takes a token, so one parked on the skeleton frame below can
   // tell that any later apply — notice or lyrics — has already painted.
   const token = ++applyToken;
@@ -95,6 +99,7 @@ export default async function ApplyLyrics(lyricsContent: FetchLyricsResult): Pro
   ClearLyricsPageContainer();
 
   CleanUpIsByCommunity();
+  CleanUpLoadStats();
 
   // This apply owns the lyrics area now, so whatever loader an earlier fetch
   // left up (several fetch exits never hide it) comes down — except for the

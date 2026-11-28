@@ -1,9 +1,18 @@
 import { useStore } from "@nanostores/react";
 import { atom } from "nanostores";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Session from "../../Global/Session.ts";
 import App from "../../../utils/app.ts";
+import {
+  getLoadedLegalDocs,
+  LEGAL_DOC_IDS,
+  type LegalDocs,
+  loadLegalDocs,
+  readAcceptance,
+} from "../../../utils/Legal/docs.ts";
+import type { LegalDocId } from "../../../utils/Legal/format.ts";
 import { $spicyLyricsVersion } from "../../../utils/stores.ts";
+import { LegalDocRows, LegalDocView } from "../Legal/LegalReader.tsx";
 
 interface Link {
   label: string;
@@ -79,9 +88,99 @@ function ExternalArrow() {
   );
 }
 
+/**
+ * Fetched fresh each time About opens, without ever asking for approval: that only
+ * happens when Spicy Lyrics loads. Until the fetch lands, the copy from this load stands in.
+ */
+function useLegalDocs() {
+  const [docs, setDocs] = useState<LegalDocs | null>(getLoadedLegalDocs);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    loadLegalDocs().then((fresh) => {
+      if (cancelled) return;
+      if (fresh) setDocs(fresh);
+      else setFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  return { docs, failed, retry: () => setAttempt((n) => n + 1) };
+}
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+function LegalSection({ onRead, rowRefs, legal }: {
+  onRead: (id: LegalDocId) => void;
+  rowRefs: React.MutableRefObject<Partial<Record<LegalDocId, HTMLButtonElement | null>>>;
+  legal: ReturnType<typeof useLegalDocs>;
+}) {
+  const { docs, failed, retry } = legal;
+  const acceptance = readAcceptance();
+
+  const meta = (id: LegalDocId) => {
+    const doc = docs?.[id];
+    if (!doc) return failed ? "Unavailable" : "Loading...";
+    const accepted = acceptance[id];
+    if (accepted && accepted.ver >= doc.ver) {
+      return `Version ${doc.ver} · Approved ${formatDate(accepted.at)}`;
+    }
+    return `Version ${doc.ver} · Updated, you'll review it on the next launch`;
+  };
+
+  return (
+    <div className="sl-sp-about-legal">
+      <span className="sl-sp-about-legal-label">Legal</span>
+      <LegalDocRows ids={LEGAL_DOC_IDS} meta={meta} onOpen={onRead} rowRefs={rowRefs} disabled={!docs} />
+      {failed && !docs && (
+        <p className="sl-sp-about-legal-error">
+          Couldn't load the documents.{" "}
+          <button type="button" className="sl-sp-about-legal-retry" onClick={retry}>
+            Try again
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function About({ status }: { status: UpdateStatus }) {
   const version = useStore($spicyLyricsVersion);
   const build = App.isDev() ? "dev" : "public";
+  const legal = useLegalDocs();
+  const [reading, setReading] = useState<LegalDocId | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const rowRefs = useRef<Partial<Record<LegalDocId, HTMLButtonElement | null>>>({});
+  const openedFrom = useRef<LegalDocId | null>(null);
+
+  useEffect(() => {
+    if (reading) {
+      backRef.current?.focus({ preventScroll: true });
+      backRef.current?.closest(".sl-sp-pane-scroll")?.scrollTo({ top: 0 });
+    } else if (openedFrom.current) {
+      rowRefs.current[openedFrom.current]?.focus({ preventScroll: true });
+      openedFrom.current = null;
+    }
+  }, [reading]);
+
+  const read = (id: LegalDocId) => {
+    openedFrom.current ??= id;
+    setReading(id);
+  };
+
+  if (reading && legal.docs) {
+    return (
+      <div className="sl-sp-about">
+        <LegalDocView doc={legal.docs[reading]} onBack={() => setReading(null)} onOpenDoc={read} backRef={backRef} />
+      </div>
+    );
+  }
 
   return (
     <div className="sl-sp-about">
@@ -128,6 +227,8 @@ export default function About({ status }: { status: UpdateStatus }) {
           </button>
         ))}
       </div>
+
+      <LegalSection onRead={read} rowRefs={rowRefs} legal={legal} />
     </div>
   );
 }

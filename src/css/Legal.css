@@ -1,0 +1,290 @@
+/* Terms of Service and Privacy Policy: the document rows and the reader, shared by the
+   approval prompt (inside .sl-notice) and Settings → About. Each context maps the
+   --legal-* tokens onto its own palette. */
+.sl-notice {
+  --legal-ink: var(--sl-ink);
+  --legal-muted: var(--sl-ink-muted);
+  --legal-fill: color-mix(in oklab, var(--sl-ink) 8%, transparent);
+  --legal-fill-hover: color-mix(in oklab, var(--sl-ink) 14%, transparent);
+  --legal-hairline: color-mix(in oklab, var(--sl-ink) 12%, transparent);
+  --legal-radius: 10px;
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-about {
+  --legal-ink: var(--color-text-primary);
+  --legal-muted: var(--color-text-secondary);
+  --legal-fill: var(--accent-tint-bg);
+  --legal-fill-hover: var(--accent-tint-bg-hover);
+  --legal-hairline: var(--hairline);
+  --legal-radius: var(--radius-md);
+}
+
+.sl-legal-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sl-legal-rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--legal-radius);
+  background: var(--legal-fill);
+  box-shadow: inset 0 0 0 1px var(--legal-hairline);
+}
+
+.sl-legal-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 12px 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--legal-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sl-legal-row + .sl-legal-row {
+  border-top: 1px solid var(--legal-hairline);
+}
+
+.sl-legal-row:hover {
+  background: var(--legal-fill-hover);
+}
+
+.sl-legal-row:focus-visible,
+.sl-legal-back:focus-visible,
+.sl-legal-doc:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--legal-ink) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.sl-legal-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sl-legal-row-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.sl-legal-row-meta {
+  color: var(--legal-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-legal-chevron {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+/* ── Reader ─────────────────────────────────────────────────────────── */
+.sl-legal-reader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sl-legal-back {
+  appearance: none;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 0 -6px;
+  padding: 6px 10px 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--legal-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sl-legal-back:hover {
+  background: var(--legal-fill-hover);
+}
+
+.sl-legal-doc {
+  color: var(--legal-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.sl-legal-doc > :first-child {
+  margin-top: 0;
+}
+
+.sl-legal-doc .sl-legal-heading {
+  margin: 18px 0 6px;
+  color: var(--legal-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sl-legal-doc .sl-legal-paragraph {
+  margin: 10px 0 0;
+}
+
+.sl-legal-doc .sl-legal-heading + .sl-legal-paragraph,
+.sl-legal-doc .sl-legal-heading + .sl-legal-list {
+  margin-top: 0;
+}
+
+.sl-legal-doc .sl-legal-list {
+  margin: 8px 0 0;
+  padding-left: 1.25em;
+  list-style: disc outside;
+}
+
+.sl-legal-doc ol.sl-legal-list {
+  list-style-type: decimal;
+}
+
+.sl-legal-doc .sl-legal-list li {
+  display: list-item;
+  padding-left: 2px;
+}
+
+.sl-legal-doc .sl-legal-list li::marker {
+  color: color-mix(in oklab, var(--legal-ink) 60%, transparent);
+}
+
+.sl-legal-doc .sl-legal-list li + li {
+  margin-top: 4px;
+}
+
+.sl-legal-doc strong {
+  color: var(--legal-ink);
+  font-weight: 700;
+}
+
+.sl-legal-doc a.sl-legal-link {
+  color: var(--legal-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--legal-ink) 45%, transparent);
+  text-underline-offset: 2px;
+  border-radius: 2px;
+}
+
+.sl-legal-doc a.sl-legal-link:hover {
+  color: var(--legal-ink);
+  text-decoration-color: currentColor;
+}
+
+/* In the prompt the document scrolls inside a box, so the actions stay in view. */
+.sl-notice .sl-legal-doc {
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 16px;
+  border-radius: var(--legal-radius);
+  background: var(--sl-field-deep);
+  box-shadow: inset 0 0 0 1px var(--legal-hairline);
+}
+
+/* A slim thumb with no arrow buttons, which Windows would otherwise draw. Spotify sets
+   scrollbar-color on <html>, and an inherited value switches the rules below off. */
+.sl-notice .sl-legal-doc {
+  scrollbar-color: auto;
+}
+
+.sl-notice .sl-legal-doc::-webkit-scrollbar {
+  width: 10px;
+}
+
+.sl-notice .sl-legal-doc::-webkit-scrollbar-button {
+  display: none;
+}
+
+.sl-notice .sl-legal-doc::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sl-notice .sl-legal-doc::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--legal-ink) 30%, transparent) padding-box;
+}
+
+/* The mark would otherwise sit behind the rows and the document. */
+.sl-notice.is-legal .sl-notice-mark > svg {
+  opacity: 0.35;
+}
+
+.sl-notice.is-reading .sl-notice-mark > svg {
+  opacity: 0.25;
+}
+
+/* ── Settings → About ───────────────────────────────────────────────── */
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
+  .sl-sp-about-legal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .sl-sp-about-legal-label {
+    margin-left: 4px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-semibold);
+    letter-spacing: 0.01em;
+  }
+
+  .sl-sp-about-legal-error {
+    margin: 0 0 0 4px;
+    color: var(--color-text-tertiary);
+    font-size: var(--text-caption-size) !important;
+  }
+
+  .sl-sp-about-legal-retry {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--w-semibold);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  /* Same measure as the panel's intros: the pane is far wider than a readable line. */
+  .sl-sp-about .sl-legal-doc {
+    max-width: 68ch;
+  }
+
+  .sl-legal-row:disabled {
+    cursor: default;
+
+    .sl-legal-chevron {
+      opacity: 0.3;
+    }
+
+    &:hover {
+      background: transparent;
+    }
+  }
+}

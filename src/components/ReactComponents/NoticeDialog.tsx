@@ -34,6 +34,12 @@ export type NoticeOptions = {
   onDismiss?: () => void;
   /** A box the dialog grows out of, like the toast that opened it. */
   origin?: DOMRect | null;
+  /**
+   * False when dismissing is a real decision: only the secondary button dismisses,
+   * a backdrop click does nothing, and Escape goes to `onEscape` instead.
+   */
+  dismissible?: boolean;
+  onEscape?: () => void;
 };
 
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -47,7 +53,16 @@ const centerOf = (rect: DOMRect, width = rect.width) => ({
 
 let closeActive: ((immediate?: boolean) => void) | null = null;
 
-export function showNotice({ title, content, primary, secondaryLabel, onDismiss, origin }: NoticeOptions) {
+export function showNotice({
+  title,
+  content,
+  primary,
+  secondaryLabel,
+  onDismiss,
+  origin,
+  dismissible = true,
+  onEscape,
+}: NoticeOptions) {
   closeActive?.(true);
 
   const host = document.createElement("div");
@@ -90,7 +105,8 @@ export function showNotice({ title, content, primary, secondaryLabel, onDismiss,
       // Keeps Spotify's own Escape shortcut from also firing.
       event.preventDefault();
       event.stopImmediatePropagation();
-      dismiss();
+      if (dismissible) dismiss();
+      else onEscape?.();
       return;
     }
     if (event.key !== "Tab") return;
@@ -112,6 +128,10 @@ export function showNotice({ title, content, primary, secondaryLabel, onDismiss,
   };
 
   const stagger = (index: number) => ({ "--sl-i": index }) as React.CSSProperties;
+  // Spotify's global shortcuts take Space (play/pause) from a focused button; keep it here.
+  const keepKeys = (event: React.KeyboardEvent) => {
+    if (event.key === " " || event.key === "Enter") event.stopPropagation();
+  };
 
   flushSync(() => {
     root.render(
@@ -119,7 +139,7 @@ export function showNotice({ title, content, primary, secondaryLabel, onDismiss,
         className="sl-notice-overlay"
         onPointerDown={(event) => (pressedBackdrop = event.target === event.currentTarget)}
         onClick={(event) => {
-          if (pressedBackdrop && event.target === event.currentTarget) dismiss();
+          if (dismissible && pressedBackdrop && event.target === event.currentTarget) dismiss();
         }}
       >
         <div className="sl-notice" role="dialog" aria-modal="true" aria-labelledby="sl-notice-title" tabIndex={-1}>
@@ -139,12 +159,13 @@ export function showNotice({ title, content, primary, secondaryLabel, onDismiss,
             React.cloneElement(node, { key: index, style: { ...node.props.style, ...stagger(index + 1) } })
           )}
           <div className="sl-notice-actions" style={stagger(content.length + 1)}>
-            <button type="button" className="sl-notice-button sl-notice-button--quiet" onClick={dismiss}>
+            <button type="button" className="sl-notice-button sl-notice-button--quiet" onClick={dismiss} onKeyDown={keepKeys}>
               {secondaryLabel}
             </button>
             <button
               type="button"
               className="sl-notice-button sl-notice-button--primary"
+              onKeyDown={keepKeys}
               onClick={() => {
                 close();
                 primary.onClick();

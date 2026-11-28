@@ -1,12 +1,13 @@
 import Global from "../../Global/Global.ts";
 import { PageContainer } from "../../Pages/PageView.ts";
-import { IsChristmasTrack } from "./ChristmasSnow.ts";
-import { $christmasEnabled, $frostedLyrics, $snowWhen, getSnowWhen } from "./ChristmasSnowSettings.tsx";
+import { IsWinterTrack } from "./WinterSnow.ts";
+import { $winterAnswers } from "./WinterTracks.ts";
+import { $winterAvailable, $frostedLyrics, $snowWhen, getSnowWhen } from "./WinterSnowSettings.tsx";
 
-export function UpdateChristmasPage() {
+export function UpdateWinterPage() {
   if (!PageContainer) return;
-  const on = getSnowWhen() !== "none" && $frostedLyrics.get() && IsChristmasTrack();
-  PageContainer.classList.toggle("ChristmasFrostedLyrics", on);
+  const on = getSnowWhen() !== "none" && $frostedLyrics.get() && IsWinterTrack();
+  PageContainer.classList.toggle("WinterFrostedLyrics", on);
   watchFinishedLines(on ? PageContainer : null);
 }
 
@@ -34,8 +35,9 @@ function watchFinishedLines(page: HTMLElement | null) {
   if (page) finishedLines.observe(page, { subtree: true, attributeFilter: ["class"], attributeOldValue: true });
 }
 
-Global.Event.listen("page:open", UpdateChristmasPage);
-Global.Event.listen("playback:songchange", UpdateChristmasPage);
-$frostedLyrics.listen(UpdateChristmasPage);
-$christmasEnabled.listen(UpdateChristmasPage);
-$snowWhen.listen(UpdateChristmasPage);
+Global.Event.listen("page:open", UpdateWinterPage);
+Global.Event.listen("playback:songchange", UpdateWinterPage);
+$frostedLyrics.listen(UpdateWinterPage);
+$winterAvailable.listen(UpdateWinterPage);
+$snowWhen.listen(UpdateWinterPage);
+$winterAnswers.listen(UpdateWinterPage);

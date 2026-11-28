@@ -41,7 +41,7 @@ export type SectionId =
   | "playback"
   | "interface"
   | "appearance"
-  | "christmas"
+  | "winter"
   | "experiments"
   | "advanced"
   | "reviewer"

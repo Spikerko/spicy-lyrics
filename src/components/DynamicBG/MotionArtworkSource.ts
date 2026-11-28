@@ -17,10 +17,17 @@ export function IsMotionArtworkEnabled(): boolean {
   return $motionArtwork.get() && getRemoteConfig().animatedArtwork.enabled;
 }
 
+type PlayerItem = { type?: string; album?: { uri?: string }; metadata?: Record<string, string> };
+
 export function PlayingAlbumId(): string | null {
-  const item = Spicetify?.Player?.data?.item as
-    | { type?: string; album?: { uri?: string }; metadata?: Record<string, string> }
-    | undefined;
+  return albumIdOf(Spicetify?.Player?.data?.item as PlayerItem | undefined);
+}
+
+function nextAlbumId(): string | null {
+  return albumIdOf((Spicetify?.Player?.data as { nextItems?: PlayerItem[] } | undefined)?.nextItems?.[0]);
+}
+
+function albumIdOf(item: PlayerItem | undefined): string | null {
   if (!item || (item.type && item.type !== "track")) return null;
   const uri = item.album?.uri ?? item.metadata?.album_uri;
   if (!uri?.startsWith("spotify:album:")) return null;
@@ -140,19 +147,19 @@ export function IsMissed(upc: string): boolean {
 }
 
 // The stage may have stepped aside for this video; it hears that there is none after all.
-export function MarkMissed(upc: string) {
+export function MarkMissed(upc: string, notify = true) {
   availableUpcs.delete(upc);
   signedUrls.delete(upc);
   missUntil.set(upc, Date.now() + getRemoteConfig().animatedArtwork.missTtlMs);
-  Global.Event.evoke("motion-artwork:verdict", upc);
+  if (notify) Global.Event.evoke("motion-artwork:verdict", upc);
 }
 
 export function MarkAvailable(upc: string) {
   availableUpcs.add(upc);
 }
 
-// Does this album have a video? Asked only when that decides Canvas Stage vs. cover
-// (ArtworkPlacement.ts), so ordinary playback costs nothing extra.
+// Does this album have a video? Asked when that decides Canvas Stage vs. cover
+// (ArtworkPlacement.ts), and ahead of time for the next track (PrefetchNextMotionArtwork).
 
 const checking = new Set<string>();
 // album id → time until which a check that couldn't finish counts as "unknown".
@@ -170,7 +177,7 @@ export function RequestMotionVerdict(albumId: string): MotionVerdict {
   const until = unknownUntil.get(albumId);
   if (until !== undefined && Date.now() < until) return "unknown";
   unknownUntil.delete(albumId);
-  void check(albumId);
+  void check(albumId, getRemoteConfig().animatedArtwork.checkDelayMs, () => PlayingAlbumId() === albumId);
   return "pending";
 }
 
@@ -195,29 +202,75 @@ function probe(url: string): Promise<boolean | null> {
   });
 }
 
-async function check(albumId: string) {
+// `wanted` is asked before each request: a check for an album nobody is about to see stops there.
+async function check(albumId: string, delayMs: number, wanted: () => boolean, prefetch = false) {
   checking.add(albumId);
   const unknown = () => {
     unknownUntil.set(albumId, Date.now() + getRemoteConfig().animatedArtwork.signRetryMs);
   };
   try {
-    await new Promise((resolve) => setTimeout(resolve, getRemoteConfig().animatedArtwork.checkDelayMs));
-    if (PlayingAlbumId() !== albumId) return;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (!wanted()) return;
     const upc = await GetAlbumUpc(albumId);
     if (!upcCache.has(albumId)) return unknown();
-    if (!upc || IsMissed(upc) || availableUpcs.has(upc)) return;
+    if (!upc || IsMissed(upc) || availableUpcs.has(upc) || !wanted()) return;
     const signed = await GetArtworkUrl(upc, true);
     if (!signed) return unknown();
     const result = await probe(signed.url);
     if (result === true) {
       availableUpcs.add(upc);
     } else if (result === false) {
-      MarkMissed(upc);
+      MarkMissed(upc, false);
     } else {
       unknown();
     }
   } finally {
     checking.delete(albumId);
-    Global.Event.evoke("motion-artwork:verdict", albumId);
+    // Each verdict restarts the stage's load, so a prefetch announces only once its album plays.
+    // A playing-album check always does: after a relink flip that's what refreshes the stage.
+    if (!prefetch || PlayingAlbumId() === albumId) Global.Event.evoke("motion-artwork:verdict", albumId);
   }
+}
+
+// The next track's album is checked and signed while this one plays, so a song change finds its
+// verdict and URL cached. Debounced, one at a time, and the album is read when it runs, so any
+// amount of skipping costs at most one check per quiet `prefetchDelayMs`.
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+let prefetching = false;
+
+export function PrefetchNextMotionArtwork() {
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    prefetchTimer = null;
+    if (prefetching) return PrefetchNextMotionArtwork();
+    const albumId = nextAlbumId();
+    if (!albumId || albumId === PlayingAlbumId() || checking.has(albumId) || !IsMotionArtworkEnabled()) return;
+    const upc = upcCache.get(albumId);
+    if (upc === null || (upc && (IsMissed(upc) || availableUpcs.has(upc)))) return;
+    const until = unknownUntil.get(albumId);
+    if (until !== undefined && Date.now() < until) return;
+    prefetching = true;
+    void check(albumId, 0, () => nextAlbumId() === albumId || PlayingAlbumId() === albumId, true).finally(() => {
+      prefetching = false;
+    });
+  }, getRemoteConfig().animatedArtwork.prefetchDelayMs);
+}
+
+// A relinked track reports the album it was played from first and its own ~200 ms later, with no
+// second songchange. That first album may be the prefetched one, whose cached verdict starts no
+// check that would notice the flip, so this announces it. One timer however fast songs change.
+let flipTimer: ReturnType<typeof setTimeout> | null = null;
+Global.Event.listen("playback:songchange", () => {
+  if (flipTimer) clearTimeout(flipTimer);
+  const reported = PlayingAlbumId();
+  flipTimer = setTimeout(() => {
+    flipTimer = null;
+    const albumId = PlayingAlbumId();
+    if (albumId !== reported) Global.Event.evoke("motion-artwork:verdict", albumId);
+  }, getRemoteConfig().animatedArtwork.albumSettleMs);
+});
+
+export function CancelMotionPrefetch() {
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+  prefetchTimer = null;
 }

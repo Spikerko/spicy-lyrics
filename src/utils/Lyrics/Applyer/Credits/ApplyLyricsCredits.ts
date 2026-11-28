@@ -1,6 +1,7 @@
 import { ApplyIsByCommunity } from "./ApplyIsByCommunity.tsx";
 import { ApplyLyricsProvider } from "./ApplyProvider.ts";
 import { CreditsRow } from "./CreditsRow.ts";
+import { ApplyLoadStats } from "./LoadStats.ts";
 import { PinSongCredits } from "./PinnedCredits.ts";
 
 interface LyricsData {
@@ -42,6 +43,7 @@ export function ApplySongCredits(data: any, LyricsContainer: HTMLElement): void 
   ApplyLyricsCredits(data, CreditsElement);
   ApplyLyricsProvider(data, CreditsElement);
   ApplyIsByCommunity(data, CreditsElement);
+  ApplyLoadStats(data, CreditsElement);
 
   // Community lyrics name their source in the community line, so the refined look drops "Provided by".
   if (CreditsElement.querySelector(":scope > .SongInfo")) CreditsElement.classList.add("FromCommunity");

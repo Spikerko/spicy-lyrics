@@ -241,12 +241,13 @@ export const EXPERIMENTS = [
     pageClass: "Exp_GroupedViewControls",
   },
   {
-    id: "christmas",
-    category: "background",
-    label: "Christmas",
+    id: "loadStats",
+    category: "lyrics",
+    label: "Load Stats",
     description:
-      "Shows the Christmas tab in Settings: falling snow, frosted edges and icy lyrics on Christmas songs. Disable to hide the tab and turn all of it off.",
+      "A small line under the credits says how fast the lyrics loaded and which server answered. Clicking it opens the details: each step of the request, the server, the size and where the lyrics came from. Disable to hide the line.",
     default: true,
+    pageClass: "Exp_LoadStats",
   },
 ] as const satisfies readonly Experiment[];
 

@@ -22,7 +22,7 @@ import {
   searchTerms,
 } from "./model.ts";
 import { playbackSection } from "./PlaybackSection.tsx";
-import { $christmasEnabled, christmasSection } from "../../DynamicBG/Seasonal/ChristmasSnowSettings.tsx";
+import { $winterAvailable, winterSection } from "../../DynamicBG/Seasonal/WinterSnowSettings.tsx";
 import { ReviewerPane, reviewerSection } from "./ReviewerSection.tsx";
 
 const aboutSection: SectionDef = {
@@ -38,7 +38,7 @@ const SECTIONS: SectionDef[] = [
   playbackSection,
   interfaceSection,
   appearanceSection,
-  christmasSection,
+  winterSection,
   experimentsSection,
   advancedSection,
   bugReportSection,
@@ -120,7 +120,7 @@ export default function SettingsPanel() {
   // Experiments' rows are rebuilt from the overrides, so they re-render with them.
   useStore($experimentOverrides);
   const reviewerOn = useStore($ttmlReviewer);
-  useStore($christmasEnabled);
+  useStore($winterAvailable);
 
   const [openTab, setTab] = useState<SectionId>(() => {
     sectionById(lastTab).onEnter?.();
@@ -274,6 +274,7 @@ export default function SettingsPanel() {
         data-empty={count === 0 || undefined}
         onClick={() => select(s.id)}
       >
+        {s.id === "winter" && <span className="sl-sp-tab-wind" aria-hidden="true" />}
         <span className="sl-sp-tab-icon">{s.icon}</span>
         <span className="sl-sp-tab-label">{s.title}</span>
         {count !== null && count > 0 && <span className="sl-sp-tab-count">{count}</span>}

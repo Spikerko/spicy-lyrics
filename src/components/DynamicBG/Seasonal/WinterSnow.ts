@@ -6,20 +6,18 @@ import { onAnimationFrame } from "../../../utils/AnimationFrameLoop.ts";
 import { $backgroundStyle, $showNpvDynamicBg } from "../../../utils/stores.ts";
 import type { AudioAnalysisData, TimeInterval } from "../BackgroundAnimationController.ts";
 import { getAudioAnalysisForTrack, getBackgroundStyle } from "../dynamicBackground.ts";
-import ChristmasTrackIds from "./ChristmasTrackIds.ts";
+import { $winterAnswers, IsOnWinterList } from "./WinterTracks.ts";
 import {
-  $christmasEnabled,
+  $winterAvailable,
   $snowAlways,
   $snowAmount,
   $snowFrost,
   $snowReactsToMusic,
   $snowWhen,
   getSnowWhen,
-} from "./ChristmasSnowSettings.tsx";
+} from "./WinterSnowSettings.tsx";
 
-const christmasIds = new Set(ChristmasTrackIds.split(/\s+/).filter(Boolean));
-
-const CHRISTMAS_KEYWORDS = new RegExp(
+const WINTER_KEYWORDS = new RegExp(
   String.raw`(?<!\p{L})(${[
     String.raw`christmas\p{L}*`, "xmas", "x-mas", "navidad", String.raw`weihnacht\p{L}*`, String.raw`noël(?!\s+gallagher)`, "first noel",
     "jingle bells?", "santa claus", "santa baby", "santa tell me", "here comes santa", "sleigh ride", "mistletoe",
@@ -35,19 +33,19 @@ const CHRISTMAS_KEYWORDS = new RegExp(
   "iu"
 );
 
-export function IsChristmasTrack(): boolean {
+export function IsWinterTrack(): boolean {
   if (SpotifyPlayer.GetContentType() === "episode") return false;
   const id = SpotifyPlayer.GetId();
-  if (id && christmasIds.has(id)) return true;
+  if (id && IsOnWinterList(id)) return true;
   const text = `${SpotifyPlayer.GetName() ?? ""}\n${SpotifyPlayer.GetAlbumName() ?? ""}`;
-  return CHRISTMAS_KEYWORDS.test(text);
+  return WINTER_KEYWORDS.test(text);
 }
 
 function isSnowTime(): boolean {
   if (SpotifyPlayer.GetContentType() === "episode") return false;
   const when = getSnowWhen();
   if (when === "none") return false;
-  return when === "all" || IsChristmasTrack();
+  return when === "all" || IsWinterTrack();
 }
 
 type Flake = {
@@ -67,6 +65,8 @@ const FLAKES_PER_FULL_HD = 240;
 const MIN_FLAKES = 40;
 const MAX_FLAKES = 400;
 const MAX_FRAME_DELTA_S = 0.1;
+// About 90 fps, minus vsync jitter: 60 and 100 Hz draw every frame, 120 and 144 Hz every 2nd, 240 Hz every 3rd.
+const MIN_SNOW_FRAME_MS = 1000 / 90 - 1.5;
 const FADE_OUT_MS = 1200;
 const FLAKE_FADE_S = 0.8;
 const FROST_REDRAW_DELAY_MS = 200;
@@ -271,6 +271,120 @@ function makeSprite(doc: Document): HTMLCanvasElement {
   return el;
 }
 
+const FLAKE_VERTEX = `#version 300 es
+in vec2 corner;
+in vec4 flake;
+uniform vec2 size;
+out vec2 uv;
+out float alpha;
+void main() {
+  uv = corner;
+  alpha = flake.w;
+  vec2 p = flake.xy + (corner * 2.0 - 1.0) * flake.z;
+  gl_Position = vec4(p / size * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+}`;
+
+const FLAKE_FRAGMENT = `#version 300 es
+precision mediump float;
+uniform sampler2D sprite;
+in vec2 uv;
+in float alpha;
+out vec4 color;
+void main() {
+  color = texture(sprite, uv) * alpha;
+}`;
+
+type GlFlakes = {
+  /** `data` holds x, y, radius and alpha per flake, in CSS pixels. */
+  draw(data: Float32Array, count: number, width: number, height: number): void;
+  /** Frees the context now rather than at GC, since a page only gets a handful of them. */
+  dispose(): void;
+};
+
+/** All flakes in one instanced draw. Null when WebGL 2 isn't available, so the caller falls back to 2D. */
+function createGlFlakes(canvas: HTMLCanvasElement, sprite: HTMLCanvasElement): GlFlakes | null {
+  const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false, depth: false });
+  if (!gl) return null;
+  let instances: WebGLBuffer | null = null;
+  let sizeUniform: WebGLUniformLocation | null = null;
+  let ready = false;
+
+  const setup = () => {
+    const shader = (type: number, source: string) => {
+      const s = gl.createShader(type);
+      if (!s) return null;
+      gl.shaderSource(s, source);
+      gl.compileShader(s);
+      return s;
+    };
+    const program = gl.createProgram();
+    const vertex = shader(gl.VERTEX_SHADER, FLAKE_VERTEX);
+    const fragment = shader(gl.FRAGMENT_SHADER, FLAKE_FRAGMENT);
+    if (!program || !vertex || !fragment) return false;
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
+    gl.useProgram(program);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(program, "corner");
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+
+    instances = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    const flake = gl.getAttribLocation(program, "flake");
+    gl.enableVertexAttribArray(flake);
+    gl.vertexAttribPointer(flake, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(flake, 1);
+
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sprite);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    sizeUniform = gl.getUniformLocation(program, "size");
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+    return true;
+  };
+
+  ready = setup();
+  if (!ready) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return null;
+  }
+  // The snow just stops while the GPU process recovers, and comes back with it.
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    ready = false;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    ready = setup();
+  });
+
+  return {
+    draw(data, count, width, height) {
+      if (!ready) return;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(sizeUniform, width, height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, count * 4), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    },
+    dispose() {
+      ready = false;
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+  };
+}
+
 type TextRegion = {
   axis: "x" | "y";
   elements: (host: HTMLElement) => Iterable<Element>;
@@ -281,7 +395,9 @@ class SnowLayer {
   private readonly textRegion: TextRegion;
   private readonly el: HTMLElement;
   private readonly flakesCanvas: HTMLCanvasElement;
+  private readonly gl: GlFlakes | null;
   private readonly ctx: CanvasRenderingContext2D | null;
+  private glData = new Float32Array(0);
   private readonly frost: HTMLCanvasElement;
   private readonly sprite: HTMLCanvasElement;
   private readonly resizeObserver: ResizeObserver;
@@ -305,18 +421,26 @@ class SnowLayer {
     this.el.setAttribute("aria-hidden", "true");
     this.frost = doc.createElement("canvas");
     this.frost.classList.add("SnowFrost");
-    this.flakesCanvas = doc.createElement("canvas");
-    this.flakesCanvas.classList.add("SnowFlakes");
-    this.ctx = this.flakesCanvas.getContext("2d");
     this.sprite = makeSprite(doc);
+    const glCanvas = doc.createElement("canvas");
+    this.gl = createGlFlakes(glCanvas, this.sprite);
+    // A canvas that ever held a WebGL context can't give a 2D one, so the fallback gets a fresh canvas.
+    this.flakesCanvas = this.gl ? glCanvas : doc.createElement("canvas");
+    this.flakesCanvas.classList.add("SnowFlakes");
+    this.ctx = this.gl ? null : this.flakesCanvas.getContext("2d");
     this.el.append(this.frost, this.flakesCanvas);
     host.prepend(this.el);
     this.keepAboveBackground();
     this.backgroundObserver = new MutationObserver(() => this.keepAboveBackground());
     this.backgroundObserver.observe(host, { childList: true });
-    this.resizeObserver = new ResizeObserver(() => this.resize());
+    // The entry's size, not clientWidth: reading layout in here forced a layout on every frame of a sidebar animation.
+    this.resizeObserver = new ResizeObserver(([entry]) => this.resize(entry.contentRect.width, entry.contentRect.height));
     this.resizeObserver.observe(this.el);
-    this.resize();
+  }
+
+  /** True on the 2D fallback, where every flake is its own draw call. */
+  get drawsPerFlake(): boolean {
+    return this.ctx !== null;
   }
 
   get isAttached(): boolean {
@@ -329,10 +453,8 @@ class SnowLayer {
     if (last && last.nextElementSibling !== this.el) last.after(this.el);
   }
 
-  private resize() {
-    if (!this.ctx) return;
-    const width = this.el.clientWidth;
-    const height = this.el.clientHeight;
+  private resize(width = this.width, height = this.height) {
+    if (!this.ctx && !this.gl) return;
     if (width === 0 || height === 0) return;
     const dpr = this.currentDpr();
     const scaleX = this.width ? width / this.width : 1;
@@ -342,7 +464,7 @@ class SnowLayer {
     this.dpr = dpr;
     this.flakesCanvas.width = Math.round(width * dpr);
     this.flakesCanvas.height = Math.round(height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const flake of this.flakes) {
       flake.x *= scaleX;
       flake.y *= scaleY;
@@ -385,7 +507,8 @@ class SnowLayer {
 
   populate() {
     if (this.width === 0 || this.height === 0) return;
-    const amount = Math.max(0.25, $snowAmount.get() / 100);
+    // 100% on the slider is a quarter of the base density; each further 100% is ten times as much snow.
+    const amount = 0.25 * 10 ** (($snowAmount.get() - 100) / 100);
     const target = Math.round(((this.width * this.height) / (1920 * 1080)) * FLAKES_PER_FULL_HD * amount);
     const count = Math.round(Math.max(MIN_FLAKES * amount, Math.min(MAX_FLAKES * amount, target)));
     const fade = this.flakes.length === 0 ? 1 : 0;
@@ -443,10 +566,12 @@ class SnowLayer {
   }
 
   render(dt: number, speed: number) {
-    const ctx = this.ctx;
-    if (!ctx || this.width === 0 || this.height === 0) return;
-    const { width, height } = this;
-    ctx.clearRect(0, 0, width, height);
+    const { ctx, gl, width, height } = this;
+    if ((!ctx && !gl) || width === 0 || height === 0) return;
+    ctx?.clearRect(0, 0, width, height);
+    if (gl && this.glData.length < this.flakes.length * 4) this.glData = new Float32Array(this.flakes.length * 8);
+    const data = this.glData;
+    let drawn = 0;
     const fadeStep = dt / FLAKE_FADE_S;
     for (let i = 0; i < this.flakes.length; i++) {
       const flake = this.flakes[i];
@@ -463,11 +588,22 @@ class SnowLayer {
         flake.y = -flake.radius;
         continue;
       }
-      const size = flake.radius * 2;
-      ctx.globalAlpha = flake.opacity * flake.fade;
-      ctx.drawImage(this.sprite, x - flake.radius, flake.y - flake.radius, size, size);
+      const alpha = flake.opacity * flake.fade;
+      if (alpha === 0) continue;
+      if (ctx) {
+        const size = flake.radius * 2;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(this.sprite, x - flake.radius, flake.y - flake.radius, size, size);
+        continue;
+      }
+      const j = drawn++ * 4;
+      data[j] = x;
+      data[j + 1] = flake.y;
+      data[j + 2] = flake.radius;
+      data[j + 3] = alpha;
     }
-    ctx.globalAlpha = 1;
+    if (ctx) ctx.globalAlpha = 1;
+    else gl?.draw(data, drawn, width, height);
     while (this.flakes.length > this.flakeCount && this.flakes[this.flakes.length - 1].fade === 0) this.flakes.pop();
   }
 
@@ -504,6 +640,7 @@ class SnowLayer {
     this.backgroundObserver.disconnect();
     this.resizeObserver.disconnect();
     this.el.remove();
+    this.gl?.dispose();
   }
 }
 
@@ -548,7 +685,7 @@ function syncLayer(current: SnowLayer | null, host: HTMLElement | null, on: bool
   return current;
 }
 
-export function UpdateChristmasSnow() {
+export function UpdateWinterSnow() {
   const on = isSnowTime() && (!reducedMotion.matches || $snowAlways.get());
   snowing = on;
   if (on) loadAnalysis();
@@ -563,6 +700,10 @@ let upkeepTimer: ReturnType<typeof setInterval> | null = null;
 let lastTimestamp = 0;
 
 function frame(timestamp: number) {
+  // The 2D fallback costs a draw call per flake, so while a layer uses it, high-refresh displays draw
+  // the snow on every 2nd or 3rd frame; skipping whole frames keeps the pacing even.
+  const throttled = layers().some((l) => l.rendering && l.drawsPerFlake);
+  if (throttled && lastTimestamp && timestamp - lastTimestamp < MIN_SNOW_FRAME_MS) return;
   const dt = lastTimestamp ? Math.min((timestamp - lastTimestamp) / 1000, MAX_FRAME_DELTA_S) : 0;
   lastTimestamp = timestamp;
   const speed = updateMusic(dt, timestamp);
@@ -573,7 +714,7 @@ function frame(timestamp: number) {
 
 function upkeep() {
   if (layers().some((l) => !l.isAttached) || npvLayer?.host !== (npvHost() ?? undefined)) {
-    UpdateChristmasSnow();
+    UpdateWinterSnow();
   }
   for (const layer of layers()) {
     if (!layer.rendering) continue;
@@ -600,7 +741,7 @@ function syncLoop() {
   }
 }
 
-Global.Event.listen("page:open", UpdateChristmasSnow);
+Global.Event.listen("page:open", UpdateWinterSnow);
 Global.Event.listen("page:destroy", () => {
   pageLayer?.destroy();
   pageLayer = null;
@@ -608,22 +749,24 @@ Global.Event.listen("page:destroy", () => {
 });
 Global.Event.listen("playback:songchange", () => {
   music.energy = 0.5;
-  UpdateChristmasSnow();
+  UpdateWinterSnow();
 });
-Global.Event.listen("fullscreen:open", UpdateChristmasSnow);
-Global.Event.listen("fullscreen:exit", UpdateChristmasSnow);
-$backgroundStyle.listen(UpdateChristmasSnow);
-$showNpvDynamicBg.listen(UpdateChristmasSnow);
-$christmasEnabled.listen(UpdateChristmasSnow);
-$snowWhen.listen(UpdateChristmasSnow);
-$snowAlways.listen(UpdateChristmasSnow);
+Global.Event.listen("fullscreen:open", UpdateWinterSnow);
+Global.Event.listen("fullscreen:exit", UpdateWinterSnow);
+$backgroundStyle.listen(UpdateWinterSnow);
+$showNpvDynamicBg.listen(UpdateWinterSnow);
+$winterAvailable.listen(UpdateWinterSnow);
+$snowWhen.listen(UpdateWinterSnow);
+// The answer can arrive after the song started, with its lyrics.
+$winterAnswers.listen(UpdateWinterSnow);
+$snowAlways.listen(UpdateWinterSnow);
 $snowAmount.listen(() => {
   for (const layer of layers()) layer.populate();
 });
 $snowFrost.listen(() => {
   for (const layer of layers()) layer.redrawFrost();
 });
-reducedMotion.addEventListener("change", UpdateChristmasSnow);
+reducedMotion.addEventListener("change", UpdateWinterSnow);
 
 const NPV_BACKGROUND_CLASS = "SpicyLyrics_NPVDynamicBackground";
 let npvHadBackground = document.body.classList.contains(NPV_BACKGROUND_CLASS);
@@ -631,6 +774,6 @@ new MutationObserver(() => {
   const has = document.body.classList.contains(NPV_BACKGROUND_CLASS);
   if (has === npvHadBackground) return;
   npvHadBackground = has;
-  UpdateChristmasSnow();
+  UpdateWinterSnow();
 }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 

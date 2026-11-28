@@ -433,8 +433,8 @@ const GetTopScrollOffset = (container: HTMLElement) =>
 // usual offset there.
 const GetCenterScrollOffset = (container: HTMLElement) => {
   const page = container.closest("#SpicyLyricsPage")?.classList;
-  if (!page?.contains("Fullscreen") || page.contains("CanvasImmersive")) return 30;
-  return lyricsUseRefreshedLayout() || page.contains("Exp_PlayerBelowCover") ? 80 : 30;
+  if (!page?.contains("Fullscreen") || page.contains("CanvasImmersive")) return 50;
+  return lyricsUseRefreshedLayout() || page.contains("Exp_PlayerBelowCover") ? 85 : 50;
 };
 
 const ScrollTo = (
@@ -572,7 +572,18 @@ function ReleaseStaticScroll() {
   clearLyricsScrollFraction();
 }
 
+// Held while something hanging off the lyrics is being read (the Load Stats card), so the
+// list doesn't scroll it away. Releasing it glides back to the line being sung.
+let autoScrollHeld = false;
+
+export function HoldAutoScroll(held: boolean) {
+  if (autoScrollHeld === held) return;
+  autoScrollHeld = held;
+  if (!held) QueueSmoothForceScroll();
+}
+
 export function ScrollToActiveLine(ScrollSimplebar: any) {
+  if (autoScrollHeld) return;
   if ($currentLyricsType.get() === "Static") {
     StopObservingActiveLine();
     if ($lyricsContainerExists.get()) ScrollStaticLyrics(ScrollSimplebar);

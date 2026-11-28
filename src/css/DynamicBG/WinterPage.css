@@ -1,7 +1,7 @@
-#SpicyLyricsPage.SpicyRenderer.ChristmasFrostedLyrics .LyricsContainer .LyricsContent .line.Active,
-#SpicyLyricsPage.SpicyRenderer.ChristmasFrostedLyrics .LyricsContainer .LyricsContent .line.Active .word,
-#SpicyLyricsPage.SpicyRenderer.ChristmasFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letter,
-#SpicyLyricsPage.SpicyRenderer.ChristmasFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letterGroup {
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .word,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letter,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letterGroup {
   text-shadow:
     0 0 var(--text-shadow-blur-radius) rgba(240, 247, 255, calc(var(--text-shadow-opacity) * 1.05)),
     0 0 calc(var(--text-shadow-blur-radius) * 2.5) rgba(110, 175, 255, var(--text-shadow-opacity));
@@ -13,7 +13,7 @@
   initial-value: 0;
 }
 
-#SpicyLyricsPage.SpicyRenderer.BloomRenderer.ChristmasFrostedLyrics
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
   .LyricsContainer
   .LyricsContent
   .line:is(.Active, .Settling, .FrostFading)
@@ -34,7 +34,7 @@
     var(--FrostShadow);
 }
 
-#SpicyLyricsPage.SpicyRenderer.BloomRenderer.ChristmasFrostedLyrics
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
   .LyricsContainer
   .LyricsContent
   .line.Active
@@ -44,7 +44,7 @@
   text-shadow: var(--FrostShadow);
 }
 
-#SpicyLyricsPage.SpicyRenderer.BloomRenderer.ChristmasFrostedLyrics
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
   .LyricsContainer
   .LyricsContent
   .line:is(.Active, .Settling, .FrostFading)
@@ -54,7 +54,7 @@
   --FrostBlur: max(8px, var(--text-shadow-blur-radius));
 }
 
-#SpicyLyricsPage.SpicyRenderer.BloomRenderer.ChristmasFrostedLyrics
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
   .LyricsContainer
   .LyricsContent
   .line.Settling
@@ -63,7 +63,7 @@
   text-shadow: var(--FrostShadow);
 }
 
-#SpicyLyricsPage.SpicyRenderer.BloomRenderer.ChristmasFrostedLyrics
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
   .LyricsContainer
   .SpicyLyricsScrollContainer[data-lyrics-type="Line"]
   .line:is(.Active, .FrostFading):not(.musical-line) {

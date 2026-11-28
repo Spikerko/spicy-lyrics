@@ -1,41 +1,45 @@
 import { useStore } from "@nanostores/react";
-import { atom } from "nanostores";
-import { $experiment, isExperimentEnabled } from "../../../utils/experiments.ts";
+import { atom, computed } from "nanostores";
+import { getRemoteConfig, onRemoteConfigChange } from "../../../utils/remoteConfig.ts";
 import { $backgroundStyle, persistAtom } from "../../../utils/stores.ts";
+import { $ttmlReviewer } from "../../../utils/ttmlReviewer.ts";
 import { Select, Slider, Toggle } from "../../ReactComponents/SettingsPanel/components.tsx";
 import type { GroupDef, SectionDef } from "../../ReactComponents/SettingsPanel/model.ts";
 import { getBackgroundStyle } from "../dynamicBackground.ts";
+import { ClearWinterTrackCache } from "./WinterTracks.ts";
 
-export const $snowAmount = persistAtom<number>("christmasSnowAmount", 100);
-export const $snowFrost = persistAtom<boolean>("christmasSnowFrost", true);
-export const $snowReactsToMusic = persistAtom<boolean>("christmasSnowReactsToMusic", true);
+export const $snowAmount = persistAtom<number>("winterSnowAmount", 100);
+export const $snowFrost = persistAtom<boolean>("winterSnowFrost", true);
+export const $snowReactsToMusic = persistAtom<boolean>("winterSnowReactsToMusic", true);
 
-export const $snowAlways = persistAtom<boolean>("christmasSnowAlways", false);
-export const $frostedLyrics = persistAtom<boolean>("christmasFrostedLyrics", true);
+export const $snowAlways = persistAtom<boolean>("winterSnowAlways", false);
+export const $frostedLyrics = persistAtom<boolean>("winterFrostedLyrics", true);
 
-export type SnowWhen = "christmas" | "all" | "none";
-const SNOW_WHEN: readonly SnowWhen[] = ["christmas", "all", "none"];
-export const $snowWhen = persistAtom<SnowWhen>("christmasSnowWhen", "christmas");
+export type SnowWhen = "winter" | "all" | "none";
+const SNOW_WHEN: readonly SnowWhen[] = ["winter", "all", "none"];
+export const $snowWhen = persistAtom<SnowWhen>("winterSnowWhen", "winter");
 
-export const $christmasEnabled = $experiment("christmas");
+const $remoteOn = atom(getRemoteConfig().pebbles.enabled);
+onRemoteConfigChange((config) => $remoteOn.set(config.pebbles.enabled));
+
+/** The Winter tab and everything on it exist only while the remote config turns them on, and never in TTML Reviewer mode. */
+export const $winterAvailable = computed([$remoteOn, $ttmlReviewer], (remote, reviewer) => remote && !reviewer);
+
+/** The user's choice, even while something else keeps the snow off. */
+const chosenSnowWhen = (): SnowWhen => {
+  const when = $snowWhen.get();
+  return SNOW_WHEN.includes(when) ? when : "winter";
+};
 
 export function getSnowWhen(): SnowWhen {
-  if (!isExperimentEnabled("christmas")) return "none";
-  const when = $snowWhen.get();
-  return SNOW_WHEN.includes(when) ? when : "christmas";
+  if (!$winterAvailable.get()) return "none";
+  return chosenSnowWhen();
 }
 
-const useChristmasOff = () => {
-  useStore($snowWhen);
-  return getSnowWhen() === "none";
-};
+const useWinterDisabled = () => useStore($snowWhen) === "none" && "Off: When to Snow is set to No songs.";
 
-const useChristmasDisabled = () => useChristmasOff() && "Off: When to Snow is set to No songs.";
-
-const useToggle = (store: typeof $snowFrost) => {
-  const on = useStore(store);
-  return !useChristmasOff() && on;
-};
+// The stored choice, also while the row is disabled, so turning everything off doesn't look like a reset.
+const useToggle = (store: typeof $snowFrost) => useStore(store);
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const $reducedMotion = atom(reducedMotion.matches);
@@ -48,7 +52,7 @@ const useSnowAlwaysNeeded = () => {
 };
 
 const useSnowAlwaysDisabled = () => {
-  const off = useChristmasDisabled();
+  const off = useWinterDisabled();
   const needed = useSnowAlwaysNeeded();
   return off || (!needed && "Not needed: snow already shows with the Animated background and without reduced motion.");
 };
@@ -57,30 +61,30 @@ const group: GroupDef = {
   title: "Snow",
   settings: [
     {
-      id: "christmasSnowWhen",
+      id: "winterSnowWhen",
       label: "When to Snow",
       description: "Which songs it snows on. No songs turns off everything on this tab.",
-      keywords: "christmas snow songs all none off season holiday",
+      keywords: "winter snow songs all none off season holiday",
       Control: ({ label }) => {
         useStore($snowWhen);
         return (
           <Select
             label={label}
-            value={getSnowWhen()}
+            value={chosenSnowWhen()}
             options={[...SNOW_WHEN]}
-            labels={["Christmas Songs Only", "All songs", "No songs"]}
+            labels={["Winter Songs Only", "All songs", "No songs"]}
             onChange={(v) => $snowWhen.set(v as SnowWhen)}
           />
         );
       },
     },
     {
-      id: "christmasSnowAmount",
+      id: "winterSnowAmount",
       label: "Snow Amount",
       description: "How heavily it snows.",
-      keywords: "christmas snow flakes density amount",
+      keywords: "winter snow flakes density amount",
       stacked: true,
-      useDisabled: useChristmasDisabled,
+      useDisabled: useWinterDisabled,
       Control: ({ disabled, label }) => (
         <Slider
           label={label}
@@ -96,12 +100,12 @@ const group: GroupDef = {
       ),
     },
     {
-      id: "christmasSnowReactsToMusic",
+      id: "winterSnowReactsToMusic",
       label: "Snow Reacts to Music",
       description:
         "The snow falls faster and blows harder on loud parts, and eases off in quiet ones. Off, it falls at one steady pace.",
-      keywords: "christmas snow music beat wind speed",
-      useDisabled: useChristmasDisabled,
+      keywords: "winter snow music beat wind speed",
+      useDisabled: useWinterDisabled,
       Control: ({ disabled, label }) => (
         <Toggle
           label={label}
@@ -112,21 +116,21 @@ const group: GroupDef = {
       ),
     },
     {
-      id: "christmasSnowFrost",
+      id: "winterSnowFrost",
       label: "Frost",
       description: "Frost around the edges of the page and the Now Playing sidebar while it snows.",
-      keywords: "christmas snow frost ice edges",
-      useDisabled: useChristmasDisabled,
+      keywords: "winter snow frost ice edges",
+      useDisabled: useWinterDisabled,
       Control: ({ disabled, label }) => (
         <Toggle label={label} checked={useToggle($snowFrost)} onChange={(v) => $snowFrost.set(v)} disabled={disabled} />
       ),
     },
     {
-      id: "christmasSnowAlways",
+      id: "winterSnowAlways",
       label: "Always Show Snow",
       description:
         "Snow on the lyrics page whatever the background style, even when your system asks for reduced motion. Off, it only falls over the Animated background and stops for reduced motion.",
-      keywords: "christmas snow always background static reduced motion accessibility",
+      keywords: "winter snow always background static reduced motion accessibility",
       useDisabled: useSnowAlwaysDisabled,
       Control: ({ disabled, label }) => {
         const always = useToggle($snowAlways);
@@ -143,11 +147,11 @@ const lyricsGroup: GroupDef = {
   title: "Lyrics",
   settings: [
     {
-      id: "christmasFrostedLyrics",
+      id: "winterFrostedLyrics",
       label: "Frosted Lyrics",
-      description: "On Christmas songs, the glow on the words being sung turns icy. Off, it stays white.",
-      keywords: "christmas frost lyrics glow ice line",
-      useDisabled: useChristmasDisabled,
+      description: "On winter songs, the glow on the words being sung turns icy. Off, it stays white.",
+      keywords: "winter frost lyrics glow ice line",
+      useDisabled: useWinterDisabled,
       Control: ({ disabled, label }) => (
         <Toggle
           label={label}
@@ -160,7 +164,7 @@ const lyricsGroup: GroupDef = {
   ],
 };
 
-const ChristmasIcon = (
+const WinterIcon = (
   <svg
     width="16"
     height="16"
@@ -172,15 +176,38 @@ const ChristmasIcon = (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path d="M8 1.75v12.5M2.6 4.875l10.8 6.25M2.6 11.125l10.8-6.25M6.25 2.75 8 4.25l1.75-1.5M6.25 13.25 8 11.75l1.75 1.5" />
+    {[0, 60, 120].map((angle) => (
+      <path
+        key={angle}
+        transform={`rotate(${angle} 8 8)`}
+        d="M8 1.5v13M6.6 2.2 8 3.6l1.4-1.4M6.6 13.8 8 12.4l1.4 1.4"
+      />
+    ))}
   </svg>
 );
 
-export const christmasSection: SectionDef = {
-  id: "christmas",
-  title: "Christmas",
-  icon: ChristmasIcon,
-  intro: "Seasonal extras for Christmas songs, here until the new year.",
-  $shown: $christmasEnabled,
-  groups: () => [group, lyricsGroup],
+const cacheGroup: GroupDef = {
+  title: "Winter Songs",
+  settings: [
+    {
+      id: "winterClearCache",
+      label: "Clear Winter Song Cache",
+      description: "Forget which songs are on the winter list, so each one is checked again when it plays.",
+      keywords: "winter songs cache clear reset list",
+      Control: () => (
+        <button type="button" className="sl-sp-btn" onClick={() => void ClearWinterTrackCache()}>
+          Clear
+        </button>
+      ),
+    },
+  ],
+};
+
+export const winterSection: SectionDef = {
+  id: "winter",
+  title: "Winter",
+  icon: WinterIcon,
+  intro: "Seasonal extras for winter songs, here until the new year.",
+  $shown: $winterAvailable,
+  groups: () => [group, lyricsGroup, cacheGroup],
 };

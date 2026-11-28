@@ -251,14 +251,14 @@
 
 /* ── Scroll to Active, floating (ScrollToActive.css): where there is no Lyrics / Queue switch to
    seat it in, it is a one-button capsule in the bottom corner the switch takes in Cinema View,
-   at the switch's size and inset, on the lyrics' side. The popup keeps its own placement
-   (PopupDock.css). Its placement beats the edge rules of the old button, which sit at higher
+   at the switch's size and inset, on the lyrics' side. The popup wears the same capsule but keeps
+   its own placement (PopupDock.css). Its placement beats the edge rules of the old button, which sit at higher
    specificity, hence the !important. */
 #SpicyLyricsPage.Exp_GroupedViewControls .ContentBox {
   anchor-name: --SL-ContentBox;
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive {
   --STA_Size: var(--ViewSwitchSize);
   --STA_Pad: calc(var(--STA_Size) * 0.11);
   width: calc(var(--STA_Size) + 2 * var(--STA_Pad));
@@ -272,7 +272,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   scale: 0.8;
-  -webkit-app-region: no-drag;
   transition:
     opacity 120ms var(--ease-out),
     scale 150ms var(--ease-out);
@@ -306,7 +305,7 @@
   }
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible {
   scale: 1;
   transition:
     opacity 180ms var(--ease-out),
@@ -314,7 +313,7 @@
 }
 
 /* Lit like a button in the capsule: a disc inside the frost, not the whole circle. */
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive::before {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive::before {
   content: "";
   position: absolute;
   inset: var(--STA_Pad);
@@ -323,7 +322,7 @@
   transition: background-color 0.2s ease;
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:hover {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.08);
   box-shadow:
@@ -332,43 +331,43 @@
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:hover::before {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:hover::before {
   background: rgba(255, 255, 255, 0.12);
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:active {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:active {
   scale: 0.95;
   transition: scale 0.14s var(--ease-out);
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive:focus-visible {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
 /* Half the inner circle, as in the capsule. Turns to follow the line while it's up; hidden, it
    takes its new side at once. */
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive svg {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive svg {
   position: relative;
   width: calc(var(--STA_Size) * 0.5);
   height: calc(var(--STA_Size) * 0.5);
   transition: rotate 250ms var(--ease-in-out);
 }
 
-#SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive:not(.Visible) svg {
+#SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive:not(.Visible) svg {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive,
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:active {
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive,
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:active {
     scale: 1;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive,
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:hover {
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive,
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:hover {
     background: rgba(30, 30, 34, 0.92);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -376,8 +375,8 @@
 }
 
 @media (prefers-contrast: more) {
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive,
-  #SpicyLyricsPage.Exp_GroupedViewControls:not(.spicy-pip-wrapper *) .ScrollToActive.Visible:hover {
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive,
+  #SpicyLyricsPage.Exp_GroupedViewControls .ScrollToActive.Visible:hover {
     background: rgba(20, 20, 24, 0.9);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
   }
