@@ -110,7 +110,7 @@ export function showNotice({
       return;
     }
     if (event.key !== "Tab") return;
-    const focusable = [...overlay.querySelectorAll<HTMLElement>("a[href], button")];
+    const focusable = [...overlay.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), [tabindex="0"]')];
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     const current = document.activeElement as HTMLElement;
