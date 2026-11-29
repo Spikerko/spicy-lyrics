@@ -93,6 +93,10 @@
   opacity: 1;
   scale: 1;
   pointer-events: auto;
+  /* In the popup it rises into the window's drag strip, which would take its clicks. Only while
+     shown, so the hidden button doesn't leave a dead spot in the strip. */
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 #SpicyLyricsPage .ScrollToActive.Visible:hover {

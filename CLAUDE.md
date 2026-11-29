@@ -98,11 +98,17 @@ Read it once at build time and set `rebuildsNowBar: true` so the fullscreen over
 
 ## Edge service
 
-`https://api.spicylyrics.org/bp/svc?selector=<name>` serves small, frequently polled data outside `/query`, so it never counts against the batched API or its circuit breaker. Current lookups: `config` (remote config), `experimentsState` (experiment overrides) and `version` (latest version per branch, JSON `{ product, branches: [{ tag, version }] }`; the client reads the `public` tag).
+`https://api.spicylyrics.org/bp/svc?selector=<name>` serves small, frequently polled data outside `/query`, so it never counts against the batched API or its circuit breaker. Current lookups: `config` (remote config), `experimentsState` (experiment overrides), `version` (latest version per branch, JSON `{ product, branches: [{ tag, version }] }`; the client reads the `public` tag) and `legal` (where the Terms and Privacy Policy live, JSON `{ terms: [url, ...], privacy: [url, ...] }`, tried in order).
 
 Always call it through `EdgeLookup(name, { timeoutMs })` in `src/utils/API/EdgeService.ts`, never with a hand-built URL, so the transport can change in one place. It sends the request uncached with the timeout and resolves with the raw `Response` whatever the status (it rejects only on network failure or timeout), so the caller checks `res.ok` and parses the body.
 
-Every lookup except `config` needs a token from `/bp/init`. `EdgeLookup` handles it all: one shared init for concurrent callers, a refresh before expiry, one re-init and retry on a 401, and the whole thing inside the caller's `timeoutMs`. A failed init response is returned in place of the lookup's. `config` is sent without a token (`TOKENLESS_LOOKUPS`) so it never depends on init; changing that set needs the matching server change.
+Every lookup except `config` and `legal` needs a token from `/bp/init`. `EdgeLookup` handles it all: one shared init for concurrent callers, a refresh before expiry, one re-init and retry on a 401, and the whole thing inside the caller's `timeoutMs`. A failed init response is returned in place of the lookup's. `config` and `legal` are sent without a token (`TOKENLESS_LOOKUPS`): config so it never depends on init, legal because nothing may reach `/bp/init` before the terms are accepted. Changing that set needs the matching server change.
+
+## Terms and Privacy Policy
+
+`docs/terms.md` and `docs/privacy.md` are the live documents. Their first line is `<!-- spicy-legal ver=N -->`. `RunLegalGate()` (`src/components/ReactComponents/Legal/LegalGate.tsx`) runs early in `main()`, before anything reaches `/bp/init` or `/query`. It fetches both documents through the `legal` lookup, then compares `ver` with the approval stored under `SL:legalAcceptance` (a permanent key). A newer `ver` brings up the approval prompt on the next load: approving records it and reloads; declining stops Spicy Lyrics for that session. If the documents can't be reached, someone who approved before gets in, and a first-time user waits while the gate retries. There is never a bundled copy.
+
+**Changing a document:** edit it, bump `ver` (any change in meaning; typo fixes keep it) and the "Last updated" line, merge to `main`, then purge jsDelivr (`https://purge.jsdelivr.net/gh/Spikerko/spicy-lyrics@main/docs/<terms|privacy>.md`). Raw GitHub picks the change up within 5 minutes. No release or snippet change is needed.
 
 **Adding a lookup:** add its name to `EdgeLookupName`, and read the timeout from the remote config at the call site. Every lookup sends a `SpicyLyrics-Version` header. `EdgeService.ts` must not import anything from `src/` (its only import is the dependency-free `project/config.ts`), because `remoteConfig.ts` depends on it.
 

@@ -7,6 +7,7 @@ import { SpotifyPlayer } from "../Global/SpotifyPlayer.ts";
 import { IsCardMode, PageContainer } from "../Pages/PageView.ts";
 import { GetArtworkPlacement } from "./CanvasImmersive.ts";
 import {
+  CancelMotionPrefetch,
   ForgetArtworkUrl,
   GetAlbumUpc,
   GetArtworkUrl,
@@ -16,6 +17,7 @@ import {
   MarkAvailable,
   MarkMissed,
   PlayingAlbumId,
+  PrefetchNextMotionArtwork,
   type ArtworkUrl,
 } from "./MotionArtworkSource.ts";
 
@@ -28,8 +30,7 @@ import {
 // Matches the transitions in AnimatedArtwork.css.
 const FADE_IN_MS = 500;
 const FADE_OUT_MS = 250;
-// The cover's own swap (NowBar.ts) is about 1.1 s plus its blur fade. The video waits for it.
-const COVER_SETTLE_POLL_MS = 100;
+const COVER_SETTLE_POLL_MS = 50;
 const COVER_SETTLE_MAX_MS = 3000;
 
 const VISIBLE_CLASS = "Visible";
@@ -147,23 +148,30 @@ function syncPlayback() {
   }
 }
 
-// True once the static cover shows the playing track's art and isn't mid-swap.
-function coverSettled(container: HTMLElement): boolean {
-  if (container.querySelector(".MB_anim_enter, .MB_anim_fimg")) return false;
-  const cover = SpotifyPlayer.GetCover("xlarge");
-  return !cover || container.getAttribute("last-image") === cover;
-}
-
-async function waitForCover(container: HTMLElement, load: Load): Promise<void> {
+// The video fades in once the cover's slide (NowBar.ts) has stopped moving: fading over it shows
+// the figure twice. Its blur cleanup runs underneath, so a prefetched video needn't wait for that.
+async function waitForCoverSlide(container: HTMLElement, load: Load): Promise<void> {
   const start = performance.now();
-  while (!coverSettled(container) && performance.now() - start < COVER_SETTLE_MAX_MS) {
-    await new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_POLL_MS));
-    if (load.cancelled) return;
+  while (performance.now() - start < COVER_SETTLE_MAX_MS && !load.cancelled) {
+    const cover = SpotifyPlayer.GetCover("xlarge");
+    if (cover && container.getAttribute("last-image") !== cover) {
+      await new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_POLL_MS));
+      continue;
+    }
+    // The slide fills forwards, so a finished one is still listed.
+    const sliding = (container.querySelector(".ti_ToImage")?.getAnimations() ?? []).filter(
+      (a) => a.playState !== "finished",
+    );
+    if (!sliding.length) return;
+    await Promise.race([
+      Promise.allSettled(sliding.map((a) => a.finished)),
+      new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_MAX_MS)),
+    ]);
   }
 }
 
 async function reveal(slot: Slot, container: HTMLElement) {
-  await waitForCover(container, slot.load);
+  await waitForCoverSlide(container, slot.load);
   if (slot.load.cancelled || pendingSlot !== slot || !slot.video.isConnected) return;
   const previous = shownSlot;
   pendingSlot = null;
@@ -272,6 +280,9 @@ async function startVideo(load: Load) {
 async function Refresh() {
   const container = getContainer();
   const albumId = IsMotionArtworkEnabled() && !IsCardMode && container ? PlayingAlbumId() : null;
+  // Both the cover and the stage need the NowBar; nowbar:open refreshes.
+  if (albumId && isNowBarShown()) PrefetchNextMotionArtwork();
+  else CancelMotionPrefetch();
   const placement = albumId ? GetArtworkPlacement() : null;
 
   // Nothing on the cover while the Canvas Stage holds it. While it's still deciding, a video
@@ -332,12 +343,23 @@ function observeDocument() {
   observedDocument?.addEventListener("visibilitychange", syncPlayback);
 }
 
+// A queue edit can change the next track without a song change.
+let offQueueUpdate: (() => void) | null = null;
+const onQueueUpdate = () => {
+  if (IsMotionArtworkEnabled() && !IsCardMode && getContainer() && isNowBarShown()) PrefetchNextMotionArtwork();
+};
+
 function onPageOpen() {
   observeDocument();
+  offQueueUpdate ??=
+    (Spicetify as any).Platform?.PlayerAPI?.getEvents?.()?.addListener?.("queue_update", onQueueUpdate) ?? null;
   void Refresh();
 }
 
 function onPageDestroy() {
+  offQueueUpdate?.();
+  offQueueUpdate = null;
+  CancelMotionPrefetch();
   dropEverything();
   observedDocument?.removeEventListener("visibilitychange", syncPlayback);
   observedDocument = null;
@@ -347,7 +369,10 @@ Global.Event.listen("page:open", onPageOpen);
 Global.Event.listen("page:destroy", onPageDestroy);
 Global.Event.listen("playback:songchange", () => void Refresh());
 Global.Event.listen("nowbar:open", () => void Refresh());
-Global.Event.listen("nowbar:close", syncPlayback);
+Global.Event.listen("nowbar:close", () => {
+  CancelMotionPrefetch();
+  syncPlayback();
+});
 Global.Event.listen("canvas-stage:change", () => void Refresh());
 Global.Event.listen("motion-artwork:verdict", () => void Refresh());
 $motionArtwork.listen(() => void Refresh());

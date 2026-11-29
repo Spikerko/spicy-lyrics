@@ -3,16 +3,20 @@ import { ProjectVersion } from "../../../project/config.ts";
 
 const EDGE_SERVICE_URL = "https://api.spicylyrics.org/bp/svc";
 const EDGE_INIT_URL = "https://api.spicylyrics.org/bp/init";
+const EDGE_INTAKE_URL = "https://api.spicylyrics.org/bp/processors/intake";
 
-export type EdgeLookupName = "config" | "experimentsState" | "version";
+export type EdgeLookupName = "config" | "experimentsState" | "version" | "legal";
 
 export type EdgeLookupOptions = {
   /** Abort the request after this long, token fetch included. */
   timeoutMs: number;
 };
 
-/** Lookups sent without a token. Config is one so it never depends on /bp/init. */
-const TOKENLESS_LOOKUPS: ReadonlySet<EdgeLookupName> = new Set(["config"]);
+/**
+ * Lookups sent without a token. Config is one so it never depends on /bp/init,
+ * and legal because nothing may reach /bp/init before the terms are accepted.
+ */
+const TOKENLESS_LOOKUPS: ReadonlySet<EdgeLookupName> = new Set(["config", "legal"]);
 
 /** Fetch a fresh token once this share of its lifetime has passed. */
 const TOKEN_REFRESH_AT = 0.8;
@@ -31,6 +35,16 @@ function versionHeader(): Record<string, string> {
   return {
     "SpicyLyrics-Version": (window as any)._spicy_lyrics_metadata?.LoadedVersion ?? ProjectVersion,
   };
+}
+
+export function EdgeIntake(body: { t: string; s: string }, { timeoutMs }: EdgeLookupOptions): Promise<Response> {
+  return fetch(EDGE_INTAKE_URL, {
+    method: "POST",
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: "no-store",
+    headers: { ...versionHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 /** Build the URL for a lookup. */

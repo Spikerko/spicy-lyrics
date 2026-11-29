@@ -1,0 +1,75 @@
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .word,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letter,
+#SpicyLyricsPage.SpicyRenderer.WinterFrostedLyrics .LyricsContainer .LyricsContent .line.Active .letterGroup {
+  text-shadow:
+    0 0 var(--text-shadow-blur-radius) rgba(240, 247, 255, calc(var(--text-shadow-opacity) * 1.05)),
+    0 0 calc(var(--text-shadow-blur-radius) * 2.5) rgba(110, 175, 255, var(--text-shadow-opacity));
+}
+
+@property --FrostTone {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
+  .LyricsContainer
+  .LyricsContent
+  .line:is(.Active, .Settling, .FrostFading)
+  :is(.word:not(.dot), .letter) {
+  --FrostTone: var(--SLR_Unlit);
+  transition: --FrostTone 0.35s cubic-bezier(0.39, 0.575, 0.565, 1) 0.25s;
+  --FrostLit: calc(
+    (var(--SLM_GradientPosition) + 50%) / 1.5 * 0.6 * (var(--FrostTone) - var(--SLR_Unlit))
+  );
+  --FrostOpacity: var(--FrostLit);
+  --FrostBlur: 8px;
+  --FrostShadow:
+    0 0 var(--FrostBlur) rgba(240, 247, 255, calc(var(--FrostOpacity) * 1.05)),
+    0 0 calc(var(--FrostBlur) * 2.5) rgba(110, 175, 255, var(--FrostOpacity));
+  text-shadow:
+    0 0 var(--BlurAmount, 0)
+      rgba(var(--gradient-color), var(--gradient-color), var(--gradient-color), var(--gradient-alpha)),
+    var(--FrostShadow);
+}
+
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
+  .LyricsContainer
+  .LyricsContent
+  .line.Active
+  :is(.word:not(.dot), .letter) {
+  --FrostTone: var(--SLR_Lit);
+  transition: none;
+  text-shadow: var(--FrostShadow);
+}
+
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
+  .LyricsContainer
+  .LyricsContent
+  .line:is(.Active, .Settling, .FrostFading)
+  .letterGroup
+  .letter {
+  --FrostOpacity: max(var(--text-shadow-opacity) * var(--SLR_LetterLit, 1), var(--FrostLit));
+  --FrostBlur: max(8px, var(--text-shadow-blur-radius));
+}
+
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
+  .LyricsContainer
+  .LyricsContent
+  .line.Settling
+  .letterGroup
+  .letter {
+  text-shadow: var(--FrostShadow);
+}
+
+#SpicyLyricsPage.SpicyRenderer.BloomRenderer.WinterFrostedLyrics
+  .LyricsContainer
+  .SpicyLyricsScrollContainer[data-lyrics-type="Line"]
+  .line:is(.Active, .FrostFading):not(.musical-line) {
+  --FrostOpacity: calc((var(--SLR_SungAlpha) - var(--SLR_Unlit)) * 0.6);
+  text-shadow:
+    0 0 var(--BlurAmount, 0) rgba(255, 255, 255, var(--SLR_SungAlpha)),
+    0 0 8px rgba(240, 247, 255, var(--FrostOpacity)),
+    0 0 20px rgba(110, 175, 255, var(--FrostOpacity)) !important;
+}

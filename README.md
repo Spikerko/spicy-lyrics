@@ -7,7 +7,9 @@ Spicy Lyrics replaces Spotify's lyrics view with animated lyrics, dynamic backgr
 
 ![Extension Example](./previews/wide_home.webp)
 
-**Links:** [Guides](https://guides.spicylyrics.org/s/guides) · [FAQ](https://guides.spicylyrics.org/s/tools/doc/faq-anGSiKrnmX) · [Status](https://status.spicylyrics.org/) · [Discord](https://discord.gg/lyrc) · [Developers Platform](https://developers.spicylyrics.org)
+**Links:** [Guides](https://guides.spicylyrics.org/s/guides) · [FAQ](https://guides.spicylyrics.org/s/tools/doc/faq-anGSiKrnmX) · [Status](https://status.spicylyrics.org/) · [Discord](https://discord.gg/lyrc) · [Developers Platform](https://developers.spicylyrics.org) · [Terms of Service](docs/terms.md) · [Privacy Policy](docs/privacy.md)
+
+The first time it loads, Spicy Lyrics asks you to agree to the [Terms of Service](docs/terms.md) and to confirm you've read the [Privacy Policy](docs/privacy.md).
 
 ## Installation
 
@@ -248,5 +250,7 @@ bun run fmt
 ## License
 
 The extension is licensed under [AGPL-3.0](./LICENSE). The hosted services, databases, and websites behind Spicy Lyrics are separate and aren't covered by this license.
+
+Spicy Lyrics isn't affiliated with, associated with, endorsed by or sponsored by Spotify AB. Spotify is a trademark of Spotify AB.
 
 *Inspired by [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics)*

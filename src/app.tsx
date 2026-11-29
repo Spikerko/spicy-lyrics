@@ -6,12 +6,16 @@ import "./css/default.scss";
 import "./css/Simplebar.css";
 import "./css/ContentBox.css";
 import "./css/DynamicBG/spicy-dynamic-bg.css";
+import "./css/DynamicBG/WinterSnow.css";
+import "./css/DynamicBG/WinterPage.css";
 import "./css/Lyrics/main.css";
 import "./css/Lyrics/Mixed.css";
 import "./css/Lyrics/ScrollToActive.css";
 import "./css/Lyrics/PinnedCredits.css";
+import "./css/Lyrics/LoadStats.css";
 import "./css/Loaders/LoaderContainer.css";
 import "./css/Loaders/LyricsSkeleton.css";
+import "./css/Loaders/ClientCheck.css";
 import "./css/font-pack/font-pack.css";
 
 import ApplyDynamicBackground, {
@@ -25,6 +29,8 @@ import "./components/DynamicBG/CanvasImmersive.ts";
 import "./components/DynamicBG/AnimatedArtwork.ts";
 import "./components/DynamicBG/NpvCanvasBackground.ts";
 import "./components/DynamicBG/MotionCoverBackground.ts";
+import "./components/DynamicBG/Seasonal/WinterSnow.ts";
+import "./components/DynamicBG/Seasonal/WinterPage.ts";
 import {
   $currentLyricsData,
   $showNpvDynamicBg,
@@ -73,6 +79,9 @@ import { runThemeMatcher } from "./utils/themeMatcher.ts";
 import { guardSpicetifyScrollingFix } from "./utils/scrollFixGuard.ts";
 import "./utils/settings.ts";
 import SLToaster from "./components/ReactComponents/SLToaster.tsx";
+import { RunLegalGate } from "./components/ReactComponents/Legal/LegalGate.tsx";
+import { ClientCheckNudge } from "./utils/ClientCheck/index.ts";
+import "./css/Legal.css";
 import { registerSettingsMenu } from "./utils/settings.ts";
 import { exposeToWindow } from "./utils/expose.ts";
 import Logger from "./utils/Logger.ts";
@@ -107,6 +116,18 @@ async function main() {
     return;
   }
 
+  // Mounted before the legal gate, which may need to explain a decline.
+  {
+    const div = document.createElement("div");
+    div.classList.add("sltoaster");
+    ReactDOM.createRoot(div).render(<SLToaster />);
+    document.body.appendChild(div);
+  }
+
+  // Nothing below may reach /bp/init or /query until the current Terms and
+  // Privacy Policy are approved.
+  if (!(await RunLegalGate())) return;
+
   Global.SetScope("fullscreen.open", false);
 
   Global.SetScope("fullscreen.onopen", (cb: any) => {
@@ -134,6 +155,7 @@ async function main() {
   window._spicy_lyrics_metadata = {};
 
   void initSession();
+  ClientCheckNudge();
   StartExperimentOverridesSync();
 
   LoadFonts();
@@ -383,11 +405,12 @@ async function main() {
     button = ButtonList[0];
   }
 
-  // The page button is offered for tracks only. Applied on every song change,
-  // not just at startup, so switching to an episode hides it again.
+  // The page button is offered for tracks and the DJ (whose voiceovers aren't
+  // tracks). Applied on every song change, not just at startup, so switching to
+  // an episode hides it again.
   const syncLyricsButtonRegistration = () => {
     if (!button) return;
-    const isTrack = SpotifyPlayer.GetContentType() === "track";
+    const isTrack = SpotifyPlayer.GetContentType() === "track" || SpotifyPlayer.IsDJ();
     if (isTrack && !button.Registered) {
       button.Button.register();
       button.Registered = true;
@@ -429,18 +452,6 @@ async function main() {
 
     $fromVersion.set($spicyLyricsVersion.get());
 
-    {
-      const div = document.createElement("div");
-      div.classList.add("sltoaster");
-      const reactRoot = ReactDOM.createRoot(div);
-
-      reactRoot.render(
-        <SLToaster />
-      )
-
-      document.body.appendChild(div);
-    }
-
     // Lets set out Dynamic Background (spicy-dynamic-bg) to the now playing bar
     let lastImgUrl: string | null;
     let lastNowPlayingBarElement: HTMLElement | null = null;
@@ -449,6 +460,11 @@ async function main() {
     let nowPlayingBarMutationTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const getNowPlayingBarElement = GetNPVElement;
+
+    // Fullscreen and Cinema View cover the sidebar; Popup Lyrics opens "fullscreen" in its
+    // own window and leaves it showing. fullscreen:exit fires after IsOpen clears and
+    // re-runs everything gated on this.
+    const sidebarCoveredByPage = () => Fullscreen.IsOpen && !IsPIP;
 
     const scheduleNowPlayingBarDynamicBackgroundApply = () => {
       if (nowPlayingBarMutationTimeout) {
@@ -483,6 +499,8 @@ async function main() {
     // info column holding both links, and the queue follows the sections list
     // after it (it's left out when the queue is empty).
     const syncNPVFlags = () => {
+      // Nothing to see under the page; reading scrollTop here forced a layout mid song change.
+      if (sidebarCoveredByPage()) return;
       const root = nowPlayingBarObservedRoot?.querySelector("[data-npv-root]");
       if (!root) return;
       const viewport = root.querySelector(":scope > [data-overlayscrollbars] [data-overlayscrollbars-viewport]");
@@ -673,7 +691,8 @@ async function main() {
       // Up front so the early returns below can't leave it stale after an aside swap.
       syncNPVDynamicBackgroundClass();
       if (!$showNpvDynamicBg.get()) return;
-      if (SpotifyPlayer.GetContentType() === "unknown" || SpotifyPlayer.IsDJ()) return;
+      // DJ voiceovers report "unknown" too, but their cover is painted (see rasterizeDJCover).
+      if (SpotifyPlayer.GetContentType() === "unknown" && !SpotifyPlayer.IsDJ()) return;
       if (!coverUrl) return;
       const nowPlayingBar = getNowPlayingBarElement();
       const topContainer = getTopContainerElement();
@@ -684,7 +703,7 @@ async function main() {
       const npvIsInert = Boolean(nowPlayingBar?.closest('[inert], [hidden], [aria-hidden="true"]'));
 
       try {
-        if (!nowPlayingBar || cinemaViewExists || npvIsInert) {
+        if (!nowPlayingBar || cinemaViewExists || npvIsInert || sidebarCoveredByPage()) {
           lastImgUrl = null;
           CleanupNowBarDynamicBgLets();
           return;

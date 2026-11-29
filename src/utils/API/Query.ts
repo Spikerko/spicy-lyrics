@@ -19,6 +19,7 @@ export type QueryObjectResult = {
   data: any;
   httpStatus: number;
   format: "text" | "json";
+  clientValidationState?: number;
 };
 
 export type QueryObject = {
@@ -27,8 +28,20 @@ export type QueryObject = {
   result: QueryObjectResult;
 };
 
+/** How one /query request went, for Load Stats. Times are performance.now(). */
+export type QueryStats = {
+  sentAt: number;
+  headersAt: number;
+  doneAt: number;
+  /** "route", "forward" or "handle" from the edge, when exposed. */
+  edge: string | null;
+  /** The server that answered, e.g. "eu.sk.kosice". */
+  region: string | null;
+};
+
 export interface QueryResultGetter {
   get(operationId: string): QueryObjectResult | undefined;
+  stats: QueryStats;
 }
 
 const queryLogger = new Logger("API Query");
@@ -113,6 +126,7 @@ export async function Query(
 
   try {
     let res: Response;
+    const sentAt = performance.now();
     try {
       res = await fetch(`${host}/query`, {
         method: "POST",
@@ -139,6 +153,7 @@ export async function Query(
       throw new QueryNetworkError(error);
     }
 
+    const headersAt = performance.now();
     queryLogger.info("Received response", { status: res.status });
 
     if (IsTripStatus(res.status)) {
@@ -157,11 +172,15 @@ export async function Query(
     }
 
     let data: any;
+    let doneAt = 0;
     try {
       // Still under the same deadline: headers can arrive promptly and the body
       // then stall. The lease is already settled — headers really did prove the
       // origin reachable — so this only decides which error the caller sees.
-      data = await res.json();
+      const text = await res.text();
+      // The last byte is in: the same span as the request's time in DevTools.
+      doneAt = performance.now();
+      data = JSON.parse(text);
     } catch (error) {
       if (controller.signal.aborted) throw new QueryNetworkError(error);
       throw error;
@@ -176,6 +195,13 @@ export async function Query(
     }
 
     return {
+      stats: {
+        sentAt,
+        headersAt,
+        doneAt,
+        edge: res.headers.get("bproxy-status"),
+        region: res.headers.get("bproxy-route-region"),
+      },
       get(operationId: string): QueryObjectResult | undefined {
         queryLogger.debug("Attempting to retrieve query result for operationId", operationId);
         const result = results.get(operationId);

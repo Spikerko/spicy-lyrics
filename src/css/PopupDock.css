@@ -570,13 +570,34 @@
   --ScrollToActiveInset: var(--PD_ViewInset);
 }
 
+/* As a capsule (GroupedViewControls.css), the button is a view control's size and the frost grows
+   out around it, as it does around the top-left row. */
+.spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock.Exp_GroupedViewControls .ScrollToActive {
+  --STA_Size: var(--PD_ViewSize);
+  --ScrollToActiveInset: calc(var(--PD_ViewInset) - var(--STA_Pad));
+}
+
 @supports (anchor-name: --a) {
   .spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock .ScrollToActive {
     right: calc(anchor(right) + var(--ScrollToActiveInset));
   }
+
+  /* Clear of the caption once the dock has risen: its box spans the window and would take the
+     button's clicks. It stays put rather than rising with the dock, which lifts just as the
+     pointer comes in to click. */
+  .spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock .LyricsContainer > .ScrollToActive:not(.Above) {
+    bottom: calc(anchor(bottom) + var(--PD_Reserve) + var(--ScrollToActiveInset));
+  }
+
+  .spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock .LyricsContainer.HasPinnedCredits > .ScrollToActive:not(.Above) {
+    bottom: calc(
+      anchor(bottom) + var(--SL-PinnedCreditsHeight, 0px) + 24px + var(--PD_Reserve) +
+        var(--ScrollToActiveInset)
+    );
+  }
 }
 
-.spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock .ScrollToActive svg {
+.spicy-pip-wrapper #SpicyLyricsPage.Exp_PopupDock:not(.Exp_GroupedViewControls) .ScrollToActive svg {
   width: calc(var(--PD_ViewSize) * 0.42);
   height: calc(var(--PD_ViewSize) * 0.42);
 }
