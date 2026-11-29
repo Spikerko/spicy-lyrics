@@ -112,7 +112,7 @@ You need to be at least 13, and old enough to use Spotify where you live.
 
 ## Security
 
-Everything travels over HTTPS. We never store your token, we keep your username only as a hash unless your account is restricted, and we store as little as we can and delete it quickly. No system is perfectly secure, though.
+Everything travels over HTTPS. We store your token only as a short-lived hash, never the token itself. We keep your username only as a hash unless your account is restricted, and we store as little as we can and delete it quickly. No system is perfectly secure, though.
 
 ## Changes
 
