@@ -155,8 +155,10 @@ export const SpotifyPlayer = {
     const covers = item.images ?? item.show?.images;
     if (covers?.length > 0) {
       const cover = covers.find((cover: any) => cover.label === size);
+      // The DJ reports its 300px art for every size; the same art exists at 1280px.
       return (
-        cover?.url ?? COVER_PLACEHOLDER_URL
+        cover?.url?.replace("/Your-DJ-Cover-Art-300.png", "/Your-DJ-Cover-Art-1280.png") ??
+        COVER_PLACEHOLDER_URL
       );
     }
     return COVER_PLACEHOLDER_URL;

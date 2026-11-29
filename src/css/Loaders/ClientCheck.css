@@ -1,0 +1,403 @@
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 1rem 1.5rem;
+  overflow: hidden auto;
+  container-type: size;
+  color: var(--color-text-primary);
+  text-align: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Open {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Leaving {
+  visibility: visible;
+  pointer-events: none;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard > * {
+  flex: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 260ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Open > * {
+  opacity: 1;
+  transform: none;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Open > :nth-child(2) {
+  transition-delay: 40ms;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Open > :nth-child(3) {
+  transition-delay: 80ms;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Leaving > * {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-duration: 160ms;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckTitle {
+  padding-bottom: 0.12em;
+  font-size: clamp(1.85rem, calc(1cqw * 7), 3.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: #fff;
+  filter: drop-shadow(0 1px 10px rgba(0, 0, 0, 0.55));
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckBody {
+  display: grid;
+  max-width: 28em;
+  margin-top: 0.35em;
+  font-size: clamp(14px, 1.6cqw, 18px);
+  font-weight: var(--w-regular);
+  line-height: 1.45;
+  color: hsla(0, 0%, 100%, 0.86);
+  text-wrap: pretty;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckBody > span {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckBody > span:not(:first-child) {
+  opacity: 0;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Waiting .ClientCheckBody > span:first-child {
+  opacity: 0;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Waiting .ClientCheckBody > span:last-child {
+  opacity: 1;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Busy .ClientCheckBody > span:not(:nth-child(2)) {
+  opacity: 0;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Busy .ClientCheckBody > span:nth-child(2) {
+  opacity: 1;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckBody > span:last-child {
+  position: relative;
+  justify-self: center;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckDots {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  display: inline-flex;
+  gap: 0.2em;
+  margin-left: 0.35em;
+  margin-top: -0.15em;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckDots i {
+  display: block;
+  width: 0.3em;
+  height: 0.3em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+  animation: SL_SkeletonDot 1.2s ease-in-out infinite;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckDots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckDots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard:not(.Waiting) .ClientCheckDots i {
+  animation-play-state: paused;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckReveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    opacity 260ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckRevealInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Waiting .ClientCheckReveal {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Open.Waiting > .ClientCheckReveal {
+  opacity: 0;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckSlot {
+  display: flex;
+  margin-top: 1.25rem;
+}
+
+/* The pane's iframe lives in this fixed layer and is moved over the card's slot each frame. */
+#ClientCheckHost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+
+#ClientCheckHost .ClientCheckPane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+  pointer-events: auto;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckSkipWrap {
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+/* A top-layer popover placed 6px above the link's text, so it shows over the pane's layer. */
+#SpicyLyricsPage .LyricsContainer .ClientCheckConfirm {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--ConfirmTop) - 6px);
+  left: var(--ConfirmCenter);
+  translate: -50% -100%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--ConfirmMax);
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  overflow: visible;
+  background: hsla(0, 0%, 7%, 0.9);
+  box-shadow:
+    inset 0 0 0 1px var(--on-material-hairline),
+    0 4px 16px rgba(0, 0, 0, 0.35);
+  color: hsla(0, 0%, 100%, 0.86);
+  font-size: 13px;
+  font-weight: var(--w-regular);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckConfirm:popover-open {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  #SpicyLyricsPage .LyricsContainer .ClientCheckConfirm:popover-open {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckSkip {
+  min-height: 2.25rem;
+  padding: 0 0.95rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: hsla(0, 0%, 100%, 0.7);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--w-regular);
+  text-decoration: underline;
+  text-decoration-color: hsla(0, 0%, 100%, 0.35);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    text-decoration-color 140ms ease,
+    opacity 260ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #SpicyLyricsPage .LyricsContainer .ClientCheckSkip:hover {
+    color: hsla(0, 0%, 100%, 0.9);
+    text-decoration-color: hsla(0, 0%, 100%, 0.6);
+  }
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckSkip:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckCard.Busy .ClientCheckSkip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#SpicyLyricsPage.Exp_LyricsSkeleton .LyricsContainer.ClientCheckOpen .LyricsSkeleton.active {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#SpicyLyricsPage .LyricsContainer.ClientCheckOpen .loaderContainer {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#SpicyLyricsPage .LyricsContainer.ClientCheckOpen .LyricsContent {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckBody > span:last-child {
+  justify-self: start;
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckRevealInner {
+  align-items: flex-start;
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckSkipWrap {
+  justify-content: flex-start;
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckConfirm {
+  left: var(--ConfirmLeft);
+  translate: 0 -100%;
+  text-align: start;
+}
+
+/* Start-aligned, so the link's text sits on the same edge as the title and widget. */
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckSkip {
+  padding-inline: 0;
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .ClientCheckCard {
+  align-items: flex-start;
+  justify-content: safe flex-start;
+  padding: 8cqh var(--LyricsLeftSidePadding);
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #SpicyLyricsPage .LyricsContainer .ClientCheckCard > *,
+  #SpicyLyricsPage .LyricsContainer .ClientCheckCard.Leaving > *,
+  #SpicyLyricsPage .LyricsContainer .ClientCheckConfirm {
+    transform: none;
+    transition-delay: 0ms;
+  }
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckDots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+#SpicyLyricsPage:not(.CompactMode):not(.ForcedCompactMode)
+  .ContentBox
+  .NowBar.Active:is(.LeftSide)
+  + .LyricsContainer
+  .ClientCheckCard {
+  padding-left: var(--LyricsLeftSidePadding);
+  padding-right: var(--LyricsRightSidePadding);
+}
+
+#SpicyLyricsPage:not(.CompactMode):not(.ForcedCompactMode)
+  .ContentBox
+  .NowBar.Active:is(.RightSide)
+  + .LyricsContainer
+  .ClientCheckCard {
+  padding-right: var(--LyricsLeftSidePadding);
+  padding-left: calc(var(--LyricsRightSidePadding) * 1.45);
+}
+
+
+#SpicyLyricsPage .LyricsContainer .ClientCheckBody,
+#SpicyLyricsPage .LyricsContainer .ClientCheckSkip {
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+}
+
+@container (max-width: 339px) and (max-height: 340px) {
+  #SpicyLyricsPage .LyricsContainer .ClientCheckBody {
+    display: none;
+  }
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckCard.Waiting .ClientCheckBody {
+    display: grid;
+  }
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckTitle {
+    font-size: 1.35rem;
+  }
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckSlot {
+    margin-top: 0.5rem;
+  }
+
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckSkipWrap {
+    margin-top: 0.25rem;
+  }
+
+  #SpicyLyricsPage .LyricsContainer .ClientCheckSkip {
+    min-height: 1.75rem;
+  }
+}

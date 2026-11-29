@@ -20,7 +20,7 @@ import { ClaimSwitchClearance } from "../../../ViewSwitchClearance.ts";
  * so in the popup "full" pins the same rows as "noWriters".
  */
 
-const ROW_ORDER = [".Credits", ".LyricsProvider", ".SongInfo"];
+const ROW_ORDER = [".Credits", ".LyricsProvider", ".SongInfo", ".LoadStats"];
 
 let home: HTMLElement | null = null;
 let layer: HTMLElement | null = null;
@@ -158,7 +158,8 @@ function place(): void {
       ? container.closest(".ContentBox")?.querySelector(".NowBar")
       : null;
   if (nowBar) {
-    const rows = [...home.children].filter((row) => rowRank(row) > 0);
+    // Load Stats has no place in that one line, so it stays in the scroll.
+    const rows = [...home.children].filter((row) => rowRank(row) > 0 && !row.matches(".LoadStats"));
     if (rows.length === 0) return;
     layer = doc.createElement("div");
     layer.classList.add("TimelineCredits");

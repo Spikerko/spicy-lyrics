@@ -199,6 +199,105 @@ sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
     }
   }
 
+  /* Winter: frost creeping in from the left edge, in the same ice tones as the
+     frosted lyrics, with wind blowing off it: gust streaks behind, faster blown
+     snow in front. */
+  #sl-sp-tab-winter {
+    /* A transparent shadow, not none: none would void the focus ring's shadow list. */
+    --frost-edge: 0 0 #0000;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+
+    /* The wind's still frame. At rest the tab has no visible right edge, so the wind
+       fades out with the frost instead of stopping at it. The fade lives here rather
+       than on the moving layers, so it stays put while they slide. */
+    .sl-sp-tab-wind {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
+      mask-image: linear-gradient(to right, #000 35%, transparent 85%);
+    }
+
+    &:is(:hover, [data-active]) .sl-sp-tab-wind {
+      mask-image: none;
+    }
+
+    /* Each layer is one 120px tile wider than the tab and slides one tile by transform,
+       so the loop is seamless at any sidebar width. Streaks keep to the bands above and
+       below the label. */
+    .sl-sp-tab-wind::before,
+    .sl-sp-tab-wind::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: calc(100% + 120px);
+      background-repeat: repeat-x;
+      background-position: 0 50%;
+      background-size: 120px 34px;
+    }
+
+    .sl-sp-tab-wind::before {
+      /* Soft gusts of air: long, thin, feathered wisps, each kept inside its tile. */
+      background-image:
+        radial-gradient(ellipse 32px 3px at 36px 8px, rgba(240, 247, 255, 0.2), transparent),
+        radial-gradient(ellipse 38px 3.5px at 78px 26px, rgba(240, 247, 255, 0.17), transparent),
+        radial-gradient(ellipse 16px 2px at 100px 5px, rgba(240, 247, 255, 0.13), transparent),
+        radial-gradient(ellipse 22px 2px at 30px 28.5px, rgba(240, 247, 255, 0.11), transparent);
+      animation:
+        sl-sp-wind-drift 6s linear infinite,
+        sl-sp-wind-gust 7s ease-in-out infinite;
+    }
+
+    .sl-sp-tab-wind::after {
+      /* Blown snow, stretched a little along the wind. */
+      background-image:
+        radial-gradient(ellipse 2.6px 1px at 14px 15px, rgba(240, 247, 255, 0.6), transparent),
+        radial-gradient(ellipse 2.2px 0.9px at 46px 6px, rgba(240, 247, 255, 0.5), transparent),
+        radial-gradient(ellipse 2.8px 1.1px at 63px 20px, rgba(240, 247, 255, 0.55), transparent),
+        radial-gradient(ellipse 2.2px 0.9px at 92px 29px, rgba(240, 247, 255, 0.45), transparent),
+        radial-gradient(ellipse 2.2px 0.9px at 108px 12px, rgba(240, 247, 255, 0.5), transparent);
+      animation:
+        sl-sp-wind-drift 3.75s linear infinite,
+        sl-sp-wind-gust 5.3s ease-in-out -2s infinite;
+    }
+    background: radial-gradient(110% 160% at 0% 50%, rgba(110, 175, 255, 0.14), transparent 65%);
+    box-shadow: var(--frost-edge);
+    color: rgb(205, 225, 250);
+
+    .sl-sp-tab-icon {
+      color: rgb(190, 222, 255);
+      filter: drop-shadow(0 0 2px rgba(110, 175, 255, 0.45));
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background:
+          radial-gradient(130% 160% at 0% 50%, rgba(110, 175, 255, 0.24), transparent 75%),
+          var(--accent-tint-bg);
+        color: rgb(240, 247, 255);
+      }
+    }
+
+    &[data-active] {
+      --frost-edge: inset 0 0 0 1px rgba(170, 210, 255, 0.24), inset 0 1px 0 rgba(240, 247, 255, 0.18);
+      background:
+        radial-gradient(130% 160% at 0% 50%, rgba(110, 175, 255, 0.32), transparent 80%),
+        var(--accent-tint-bg-hover);
+      color: rgb(240, 247, 255);
+    }
+
+    &:focus-visible {
+      box-shadow:
+        inset 0 0 0 1.5px var(--hairline-strong),
+        var(--frost-edge);
+    }
+  }
+
   .sl-sp-tab-icon {
     display: flex;
     flex-shrink: 0;
@@ -1682,6 +1781,11 @@ sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
     opacity: 0;
   }
 
+  /* The header itself stays visible for the peek button, so drop its hairline. */
+  &[data-peek="all"] .sl-sp-pane-header[data-scrolled] {
+    box-shadow: inset 0 -1px 0 transparent;
+  }
+
   &[data-peek="row"] {
     :is(.sl-sp-sidebar, .sl-sp-pane-header, .sl-sp-intro, .sl-sp-group-title, .sl-sp-empty) {
       opacity: 0;
@@ -1689,6 +1793,10 @@ sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
 
     .sl-sp-row:not([data-peek-keep]) {
       opacity: 0;
+    }
+
+    .sl-sp-pane-scroll {
+      scrollbar-color: transparent transparent;
     }
 
     /* The card's tint would outline the rows that left. */
@@ -1734,6 +1842,33 @@ sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
 
   sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-select:active {
     transform: none;
+  }
+
+  /* The wind holds still; the streaks stay so the tab still reads as frosty. */
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay #sl-sp-tab-winter .sl-sp-tab-wind::before,
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay #sl-sp-tab-winter .sl-sp-tab-wind::after {
+    animation: none;
+  }
+}
+
+/* Slides one 120px tile, so the end frame matches the start. */
+@keyframes sl-sp-wind-drift {
+  from {
+    transform: translateX(-120px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Out of step with the drift, so the wind picks up and dies down at varying spots. */
+@keyframes sl-sp-wind-gust {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
   }
 }
 

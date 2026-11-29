@@ -1127,3 +1127,8 @@ body.SpicyLyrics_RemoveSpotifyLyricsButton [data-testid="now-playing-bar"] [data
 body.SpicyLyrics_RemoveSpotifyLyricsButton .main-nowPlayingBar-extraControls > [data-testid="lyrics-button"]:not(:has(#SpicyLyricsPageSvg)) {
   display: none !important;
 }
+
+/* Profile menu: only our row is lit while hovered (see registerSettingsMenu). */
+#context-menu .SpicyLyricsMenuHover > [data-focused]:not(#SpicyLyricsSettingsMenuItem) {
+  background-color: transparent;
+}

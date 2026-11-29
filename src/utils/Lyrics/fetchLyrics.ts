@@ -3,7 +3,7 @@ import { $currentLyricsData, $currentLyricsType, $currentlyFetching } from "../s
 import Platform from "../../components/Global/Platform.ts";
 import { SpotifyPlayer } from "../../components/Global/SpotifyPlayer.ts";
 import PageView, { PageContainer } from "../../components/Pages/PageView.ts";
-import { Query, QueryHttpError, QueryNetworkError } from "../API/Query.ts";
+import { Query, QueryHttpError, QueryNetworkError, type QueryStats } from "../API/Query.ts";
 import { IsTripStatus, ServiceUnavailableError } from "../API/CircuitBreaker.ts";
 import { JapaneseRomajiIsCurrent, ProcessLyrics } from "./ProcessLyrics.ts";
 import { IsEmptyLyrics } from "./EmptyLines.ts";
@@ -17,7 +17,9 @@ import { SLObjPack } from "../objpack.ts";
 import { HideLyricsSkeleton, IsLyricsSkeletonEnabled, ShowLyricsSkeleton } from "./LyricsSkeleton.ts";
 import { onExperimentChange } from "../experiments.ts";
 import { getRemoteConfig } from "../remoteConfig.ts";
+import { EnsureWinterTrack, GetWinterTrackQuery, TakeWinterTrack } from "../../components/DynamicBG/Seasonal/WinterTracks.ts";
 import { ClearPinnedCredits } from "./Applyer/Credits/PinnedCredits.ts";
+import { ClientCheckHeldMs, ClientCheckNudge, ClientCheckRemount, IsClientCheckEnabled, IsClientCheckRecheck, NoteClientCheckCleared, NoteClientCheckDenied, WaitForClientCheck } from "../ClientCheck/index.ts";
 
 const lyricsLogger = new Logger("Lyrics Pipeline");
 const lyricsCacheLogger = new Logger("Lyrics Cache");
@@ -104,12 +106,35 @@ export function GetLastLyricsFailure(uri: string | undefined): LyricsFetchFailur
   return uri && lastFailure?.uri === uri ? lastFailure : null;
 }
 
-/** Which stage last served lyrics, for the bug report: a cached copy is the usual suspect. */
-let lastAnswer: { uri: string; from: "already loaded" | "Local DB" | "cache" | "API" } | null = null;
+/**
+ * Which stage last served lyrics, for the bug report (a cached copy is the usual suspect),
+ * and how long it took, for Load Stats. Times are performance.now().
+ */
+const lyricsBytes = (result: { data: any; format: string }) =>
+  new TextEncoder().encode(result.format === "text" ? String(result.data) : JSON.stringify(result.data)).length;
+
+export type LyricsAnswer = {
+  uri: string;
+  from: "already loaded" | "Local DB" | "cache" | "API";
+  startedAt?: number;
+  /** When the lyrics were ready to render. */
+  readyAt?: number;
+  query?: QueryStats;
+  /** The lyrics answer alone, unpacked, in UTF-8 bytes. */
+  bytes?: number;
+  /** The quick check before the request: its whole wait, and the part spent waiting on the user. */
+  check?: { ms: number; heldMs: number };
+};
+let lastAnswer: LyricsAnswer | null = null;
 
 /** Where `uri`'s lyrics came from, or `null` if it hasn't been served lyrics. */
 export function GetLyricsAnsweredFrom(uri: string | undefined): string | null {
   return uri && lastAnswer?.uri === uri ? lastAnswer.from : null;
+}
+
+/** The whole answer for `uri`, timings included, or `null`. */
+export function GetLyricsAnswer(uri: string | undefined): LyricsAnswer | null {
+  return uri && lastAnswer?.uri === uri ? lastAnswer : null;
 }
 
 /**
@@ -192,8 +217,17 @@ function backOffIfSwitchingFast(): Promise<boolean> {
 }
 
 export default async function fetchLyrics(uri: string): Promise<FetchLyricsResult> {
+  try {
+    return await fetchLyricsFor(uri);
+  } finally {
+    ClientCheckNudge();
+  }
+}
+
+async function fetchLyricsFor(uri: string): Promise<FetchLyricsResult> {
   if (inFlightUri === uri) {
     lyricsLogger.debug("Fetch already in flight for this track, skipping", uri);
+    ClientCheckRemount();
     return null;
   }
 
@@ -207,6 +241,9 @@ export default async function fetchLyrics(uri: string): Promise<FetchLyricsResul
 
   try {
     const result = await runFetchLyrics(uri);
+    // Lyrics from the API carried the winter question already; anything else asks it alone.
+    // No result means nothing was looked up (no lyrics page open, or skipped past), so nothing asks.
+    if (result && latestRequestedUri === uri) void EnsureWinterTrack(uri);
     // Stamp the result with the uri it was requested for, so a late arrival can
     // be told apart from a result for the track that's playing now.
     return result ? [result[0], result[1], uri] : null;
@@ -222,6 +259,7 @@ export default async function fetchLyrics(uri: string): Promise<FetchLyricsResul
 
 async function runFetchLyrics(uri: string): Promise<[object | string, number] | null> {
   lyricsLogger.debug("Fetch requested", uri);
+  let startedAt = performance.now();
   if (lastFailure?.uri === uri) lastFailure = null;
   //if (!PageContainer) return;
   const LyricsContent =
@@ -281,7 +319,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
   const savedLyricsData = $currentLyricsData.get();
 
   // Dev builds always refetch, except for an upload that nothing could refetch.
-  if (savedLyricsData && (!isDev || HoldsTemporaryUpload(uri))) {
+  if (savedLyricsData && (!isDev || HoldsTemporaryUpload(uri)) && !IsClientCheckRecheck(uri)) {
     try {
       if (savedLyricsData.startsWith("NO_LYRICS:")) {
         // Sentinel format is `NO_LYRICS:<uri>`. The uri itself contains colons,
@@ -328,11 +366,13 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
     }
   }
 
+  // Each source is timed from its own read, not from the checks before it.
+  startedAt = performance.now();
   const localLyric = await LocalLyricsManager.get(uri);
   if (localLyric) {
     const lyricsData = { ...localLyric, uri };
     if (isStaleFetch(uri)) return [lyricsData, 200];
-    lastAnswer = { uri, from: "Local DB" };
+    lastAnswer = { uri, from: "Local DB", startedAt, readyAt: performance.now() };
     $currentLyricsData.set(JSON.stringify(lyricsData));
     presentLyrics(lyricsData);
     return [lyricsData, 200];
@@ -349,6 +389,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
 
   if (LyricsStore) {
     try {
+      startedAt = performance.now();
       const lyricsFromCacheRes = await LyricsStore.GetItem(trackId);
       // Romaji in the other Japanese spelling is fetched and romanized again.
       if (lyricsFromCacheRes && JapaneseRomajiIsCurrent(lyricsFromCacheRes)) {
@@ -362,7 +403,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
         // entries predate the uri field.
         const lyricsFromCache = { ...(lyricsFromCacheRes ?? {}), uri };
         if (isStaleFetch(uri)) return [{ ...lyricsFromCache, fromCache: true }, 200];
-        lastAnswer = { uri, from: "cache" };
+        lastAnswer = { uri, from: "cache", startedAt, readyAt: performance.now() };
         $currentLyricsData.set(JSON.stringify(lyricsFromCache));
         presentLyrics(lyricsFromCache);
         return [{ ...lyricsFromCache, fromCache: true }, 200];
@@ -400,11 +441,21 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
   /* const lyricsApi = storage.get("customLyricsApi") ?? Defaults.LyricsContent.api.url;
     const lyricsAccessToken = storage.get("lyricsApiAccessToken") ?? Defaults.LyricsContent.api.accessToken; */
 
+  const checkFrom = performance.now();
+  const checkHeaders = await WaitForClientCheck(() => isStaleFetch(uri));
+  if (isStaleFetch(uri)) return null;
+  // The backoff is a wait on purpose, not loading time. The check is timed on its own.
+  startedAt = performance.now();
+  const check = { ms: startedAt - checkFrom, heldMs: ClientCheckHeldMs(checkFrom, startedAt) };
+  let queryStats: QueryStats | undefined;
+
   try {
     let status = 0;
 
     const runLyricsQuery = async (token: string) => {
       lyricsLogger.debug("API lyrics query", { trackId });
+      // Rides along at index 1; lyrics stay at 0.
+      const winterTrackQuery = await GetWinterTrackQuery(trackId);
       const queries = await Query(
         [
           {
@@ -414,15 +465,20 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
               auth: "SpicyLyrics-WebAuth",
             },
           },
+          ...(winterTrackQuery ? [winterTrackQuery] : []),
         ],
         {
           "SpicyLyrics-WebAuth": `Bearer ${token}`,
+          ...checkHeaders,
         },
         // Someone is waiting on this, so it may pass even while the breaker is
         // open (subject to the breaker's own cooldown) and doubles as the health
         // check that closes it. This is the only caller allowed to set it.
         { probe: true }
       );
+      // Taken before the lyrics answer is looked at, so a 404 or a queued answer still keeps it.
+      if (winterTrackQuery) TakeWinterTrack(trackId, queries.get("1"));
+      queryStats = queries.stats;
       return queries.get("0");
     };
 
@@ -475,6 +531,10 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
     }
 
     status = lyricsQuery.httpStatus;
+
+    const checkDenied = IsClientCheckEnabled() && lyricsQuery.clientValidationState === 0;
+    if (checkDenied) NoteClientCheckDenied(uri, checkHeaders);
+    else NoteClientCheckCleared(uri);
 
     if (status === 503 && isStaleFetch(uri)) {
       // The user already moved on. Entering the queued state now would put the
@@ -542,7 +602,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
     // has skipped on, the next play of this track gets a cache hit. Lyrics whose
     // romanization was cut short (the Japanese dictionary still loading, say)
     // aren't cached, so the next play romanizes them in full.
-    if (LyricsStore && romanizedInFull) {
+    if (LyricsStore && romanizedInFull && !checkDenied) {
       try {
         await LyricsStore.SetItem(trackId, lyrics);
       } catch (error) {
@@ -552,7 +612,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
 
     if (isStaleFetch(uri)) return [{ ...lyrics, fromCache: false }, 200];
 
-    lastAnswer = { uri, from: "API" };
+    lastAnswer = { uri, from: "API", startedAt, readyAt: performance.now(), query: queryStats, check, get bytes() { return lyricsBytes(lyricsQuery); } };
     $currentLyricsData.set(JSON.stringify(lyrics));
     presentLyrics(lyrics);
     return [{ ...lyrics, fromCache: false }, 200];

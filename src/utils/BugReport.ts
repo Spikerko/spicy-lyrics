@@ -7,6 +7,7 @@ import Fullscreen from "../components/Utils/Fullscreen.ts";
 import { onAnimationFrame } from "./AnimationFrameLoop.ts";
 import { IsOpen as IsBreakerOpen, RetryAfterMs } from "./API/CircuitBreaker.ts";
 import App from "./app.ts";
+import { DescribeClientCheck } from "./ClientCheck/index.ts";
 import { getExperiments, isExperimentEnabled } from "./experiments.ts";
 import { GetRecentErrors, RedactForReport } from "./Logger.ts";
 import { ProviderMap } from "./Lyrics/Applyer/Credits/ApplyProvider.ts";
@@ -353,6 +354,7 @@ export function BuildBugReport(options: BugReportOptions = {}): string {
     ["Window", describeWindow()],
     ["Smoothness", describeSmoothness()],
     ["Online", navigator.onLine ? "yes" : "no"],
+    ["Client check", DescribeClientCheck()],
     ["Service", IsBreakerOpen() ? `paused, retry in ${Math.ceil(RetryAfterMs() / 1000)}s` : "ok"],
     ["Time", new Date().toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC")],
   ];

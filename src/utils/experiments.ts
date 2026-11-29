@@ -240,6 +240,15 @@ export const EXPERIMENTS = [
     default: true,
     pageClass: "Exp_GroupedViewControls",
   },
+  {
+    id: "loadStats",
+    category: "lyrics",
+    label: "Load Stats",
+    description:
+      "A small line under the credits says how fast the lyrics loaded and which server answered. Clicking it opens the details: each step of the request, the server, the size and where the lyrics came from. Disable to hide the line.",
+    default: true,
+    pageClass: "Exp_LoadStats",
+  },
 ] as const satisfies readonly Experiment[];
 
 /** A registry entry, narrowed to its literal `id`. */

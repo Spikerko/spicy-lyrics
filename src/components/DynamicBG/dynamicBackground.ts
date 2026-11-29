@@ -35,6 +35,7 @@ export const KawarpOptionsStatic: KawarpOptions = {
 }
 
 const PAUSED_SPEED = 0.1;
+let calm = false;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export const KawarpMap = new Map<HTMLElement | string, Kawarp>();
@@ -127,9 +128,11 @@ function handOverClock(toMotion: boolean) {
 
 /** Read-only view of the music-driven clock, for `SpicyLyrics.testing.backgroundMotion()`. */
 export function getBackgroundMotionState() {
-  const { time, rate, scale, energy, play, follow } = motionClock;
+  const { time, rate, scale, energy, play, follow, calm: calmed } = motionClock;
   return {
     driving: motionDriving,
+    calm,
+    calmed,
     track: motionTrack ? { uri: motionTrack.uri, analyzed: motionTrack.model !== null } : null,
     time,
     rate,
@@ -143,6 +146,7 @@ export function getBackgroundMotionState() {
       inPopup: kawarpCanvases.get(kawarp)?.ownerDocument !== document,
       blurPasses: kawarp.blurPasses,
       scale: kawarp.scale,
+      time: (kawarp as unknown as KawarpClock).accumulatedTime,
     })),
   };
 }
@@ -169,6 +173,7 @@ onAnimationFrame((timestamp) => {
       position: SpotifyPlayer.GetPosition() / 1000,
       playing: SpotifyPlayer.IsPlaying,
       reducedMotion: reducedMotion.matches,
+      calm,
       track: motionTrack && motionTrack.uri === uri ? motionTrack.model : null,
     });
     lastMotionFrame = timestamp;
@@ -389,11 +394,50 @@ async function rasterizeLocalCover(coverUrl: string): Promise<Blob | null> {
   }
 }
 
+/** The DJ's voiceover art lives here, served without CORS, so it can't be fetched or sampled. */
+const DJ_COVER_HOST = "https://lexicon-assets.spotifycdn.com/";
+
+/**
+ * Paint the DJ art's colors for Kawarp to warp, in place of the art itself. The DJ
+ * context lists them as `#AARRGGBB`; the fallbacks are what it sent on 2026-11-27.
+ */
+async function rasterizeDJCover(): Promise<Blob | null> {
+  const meta = Spicetify?.Player?.data?.context?.metadata ?? {};
+  const color = (key: string, fallback: string) => {
+    const value = meta[`narration.${key}.color`];
+    return /^#[0-9a-f]{8}$/i.test(value ?? "") ? `#${value.slice(3)}` : fallback;
+  };
+  const size = 300;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = color("background", "#0A59B8");
+  ctx.fillRect(0, 0, size, size);
+  const blobs: [string, string, number, number][] = [
+    ["jellyfish.top", "#19E68C", 0.3, 0.3],
+    ["jellyfish.mid", "#1ED7BC", 0.7, 0.45],
+    ["jellyfish.bottom", "#1E95D7", 0.4, 0.75],
+  ];
+  for (const [key, fallback, x, y] of blobs) {
+    const gradient = ctx.createRadialGradient(x * size, y * size, 0, x * size, y * size, size * 0.4);
+    gradient.addColorStop(0, color(key, fallback));
+    gradient.addColorStop(1, "transparent");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+  }
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+}
+
 /**
  * Resolve a cover into something Kawarp can load. Remote covers pass through as a
  * URL; local-file covers are rasterized to a Blob (see {@link rasterizeLocalCover}).
  */
 async function resolveKawarpSource(track: TrackSnapshot): Promise<KawarpSource | null> {
+  if (track.coverUri.startsWith(DJ_COVER_HOST)) {
+    const blob = await rasterizeDJCover();
+    return blob ? { kind: "blob", value: blob } : null;
+  }
   if (!track.isLocalCover) {
     return { kind: "url", value: toImageUrl(track.coverUri) };
   }
@@ -836,8 +880,8 @@ function applyAnimationSpeed(kawarp: Kawarp) {
 }
 
 function setAnimationSpeed(speed: number) {
-  // Reduced motion keeps the full-page background at its slow paused drift.
-  currentSpeed = reducedMotion.matches ? Math.min(speed, PAUSED_SPEED) : speed;
+  // Reduced motion and a calm keep the full-page background at its slow paused drift.
+  currentSpeed = reducedMotion.matches || calm ? Math.min(speed, PAUSED_SPEED) : speed;
   // A suspended instance isn't drawn; SetKawarpSuspended brings it up to speed when it resumes.
   KawarpMap.forEach((kawarp, key) => {
     if (!suspendedKawarpKeys.has(key)) applyAnimationSpeed(kawarp);
@@ -857,7 +901,7 @@ const pruneAudioAnalysisCache = (activeTrackUri: string) => {
   }
 };
 
-const getAudioAnalysisForTrack = async (uri: string): Promise<AudioAnalysisData | null> => {
+export const getAudioAnalysisForTrack = async (uri: string): Promise<AudioAnalysisData | null> => {
   if (audioAnalysisCache.has(uri)) {
     return audioAnalysisCache.get(uri)!;
   }
@@ -895,6 +939,13 @@ Global.Event.listen("playback:playpause", (e: { data?: { isPaused?: boolean } })
 });
 
 reducedMotion.addEventListener("change", () => setAnimationSpeed(SpotifyPlayer.IsPlaying ? 1 : PAUSED_SPEED));
+
+// Something is about to block the main thread for a moment (a third-party frame loading
+// in Spotify's own renderer). A slow drift hides the dropped frames; full motion shows them.
+Global.Event.listen("background:calm", (on: boolean) => {
+  calm = on;
+  setAnimationSpeed(SpotifyPlayer.IsPlaying ? 1 : PAUSED_SPEED);
+});
 
 Global.Event.listen("playback:progress", async () => {
   // Speed only matters to live backgrounds; a new one picks it up on the next tick.

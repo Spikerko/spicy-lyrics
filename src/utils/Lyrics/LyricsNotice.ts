@@ -121,7 +121,7 @@ function shouldHideLyricsArea(): boolean {
   // Fullscreen, Cinema View and the popup show the song on its own instead of the
   // notice. Compact mode keeps the notice: the song info is already beside it.
   return (
-    (shownNotice === "lyrics-not-found" || shownNotice === "local-track") &&
+    (shownNotice === "lyrics-not-found" || shownNotice === "local-track" || shownNotice === "dj") &&
     !IsCompactMode() &&
     (Fullscreen.IsOpen || Fullscreen.CinemaViewOpen)
   );
@@ -136,9 +136,49 @@ export function SyncNoLyricsLayout(): void {
   const page = PageContainer;
   if (!page) return;
   const hide = shouldHideLyricsArea();
+  const box = page.querySelector<HTMLElement>(".ContentBox");
+  const glide = box && box.classList.contains("LyricsHidden") !== hide ? startNowBarGlide(page, box) : null;
   page.querySelector(".ContentBox .LyricsContainer")?.classList.toggle("Hidden", hide);
-  page.querySelector(".ContentBox")?.classList.toggle("LyricsHidden", hide);
+  box?.classList.toggle("LyricsHidden", hide);
   SyncNowBarSide();
+  glide?.();
+}
+
+let nowBarGlide: Animation | null = null;
+
+/**
+ * Centring the NowBar for a song without lyrics (and back) used to transition `left`, which
+ * lays the NowBar out every frame and stuttered under the song change's main-thread work.
+ * This moves it at once and slides it with `translate` on the compositor instead.
+ * Returns the step to run after the layout change, or null to leave the CSS transition.
+ */
+function startNowBarGlide(page: HTMLElement, box: HTMLElement): (() => void) | null {
+  const nowBar = box.querySelector<HTMLElement>(":scope > .NowBar.Active");
+  // The popup lays the NowBar out differently, and the side swap animates it itself.
+  if (!nowBar || page.closest(".spicy-pip-wrapper") || nowBar.style.transition) return null;
+  if (nowBar.getAnimations().some((animation) => animation !== nowBarGlide)) return null;
+  // Read before cancelling, so an interrupted glide continues from where it shows.
+  const from = nowBar.getBoundingClientRect();
+  nowBarGlide?.cancel();
+  nowBarGlide = null;
+  nowBar.style.transition = "none";
+  return () => {
+    const to = nowBar.getBoundingClientRect();
+    // The rect read resolved `left` with no transition, so dropping the override starts none.
+    nowBar.style.removeProperty("transition");
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    // Same timing as the `left 0.4s` transition it replaces.
+    const animation = nowBar.animate(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }],
+      { duration: 400, easing: "ease" }
+    );
+    nowBarGlide = animation;
+    animation.onfinish = animation.oncancel = () => {
+      if (nowBarGlide === animation) nowBarGlide = null;
+    };
+  };
 }
 
 $showNoLyricsNotice.listen(() => queueMicrotask(SyncNoLyricsLayout));

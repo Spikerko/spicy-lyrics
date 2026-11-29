@@ -1056,7 +1056,42 @@ class LyricsVirtualizer {
         if (el.getAttribute("data-index") === null) continue;
         toMeasure.push(el);
       }
-      this._measureBatch(v, toMeasure);
+      // Rows above the line the list last scrolled to that change height after
+      // the aim (content another extension moves between lines as each turns
+      // Active) would shift that line off its place. They're forced through so
+      // a scroll in flight doesn't hold them back, and the line is aimed again
+      // here, before paint, with the rows snapping: a glide or a re-aim a frame
+      // later shows the line dipping and coming back.
+      const target = this._smoothRAF === null ? this._lastRetryTarget : null;
+      const above = target
+        ? toMeasure.filter((w) => Number(w.dataset.index) < target.index)
+        : [];
+      const sizes = (v as unknown as { itemSizeCache?: Map<number, number> }).itemSizeCache;
+      let moved = 0;
+      for (const w of above) {
+        const cached = sizes?.get(Number(w.dataset.index));
+        if (cached !== undefined) moved += this._measureHeight(w) - cached;
+      }
+      if (!target || Math.abs(moved) < 1 || !this._scrollEl) {
+        this._measureBatch(v, toMeasure);
+      } else {
+        this._blockLayoutGlide(LAYOUT_GLIDE_BLOCK_MS);
+        this._measureBatch(v, above, true);
+        this._measureBatch(v, toMeasure.filter((w) => !above.includes(w)));
+        virtualizerLogger.debug("Re-aiming after rows above the target resized", { moved, index: target.index });
+        this._flushQueuedChange(v);
+        if (this._scrollVerifyRAF !== null) cancelAnimationFrame(this._scrollVerifyRAF);
+        this._scrollVerifyRAF = null;
+        this._setConverging(true);
+        this._scrollToIndexWithRetry(
+          target.index,
+          target.align,
+          target.instant,
+          target.padding,
+          1,
+          this._scrollEl.scrollTop
+        );
+      }
       if (toMeasure.length > 0 && this._resizeRAF === null) {
         this._resizeRAF = requestAnimationFrame(() => {
           this._resizeRAF = null;
@@ -2245,7 +2280,11 @@ class LyricsVirtualizer {
   ): number {
     let target: number;
     if (align === "center" || align === "auto") {
-      target = containerOffset + itemStart - (viewportHeight - itemSize) / 2;
+      // A row too tall for the push above centre (a long wrapped line, or rows
+      // other extensions add under it) keeps its top clear of the top fade.
+      const minTop = Math.min(85, Math.round(viewportHeight * 0.12));
+      const top = Math.max(minTop, (viewportHeight - itemSize) / 2 - padding);
+      return Math.max(0, containerOffset + itemStart - top);
     } else if (align === "start") {
       target = containerOffset + itemStart;
     } else {
@@ -2485,6 +2524,8 @@ class LyricsVirtualizer {
     // Reset convergence so the next virtualizer instance doesn't inherit a stale `true`
     // (the hook would then refuse every adjustment for the new instance).
     this._converging = false;
+    // The next track's rows must never be re-aimed at this one's line.
+    this._lastRetryTarget = null;
     this._scrollbarRoot = null;
     this._maid?.Destroy();
     this._maid = null;

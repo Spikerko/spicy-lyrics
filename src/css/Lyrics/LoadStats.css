@@ -1,0 +1,336 @@
+/* Load Stats (experiment "loadStats"): a footnote line under the credits, and the card it opens. */
+
+#SpicyLyricsPage:not(.Exp_LoadStats) .LoadStats {
+  display: none;
+}
+
+/* Sized and toned like the "Provided by" line in either credits look. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer :is(.LyricsContent, .LyricsPinnedCredits) .SongCredits > .LoadStats {
+  font-size: clamp(0.7rem, 3cqw, max(0.34em, 0.875rem)) !important;
+  font-weight: 600 !important;
+  margin: max(0.75cqw, 0.4em) 1px 0 !important;
+  color: white;
+  opacity: 0.5;
+}
+
+#SpicyLyricsPage.SpicyRenderer.Exp_RefinedCredits .LyricsContainer :is(.LyricsContent, .LyricsPinnedCredits) .SongCredits > .LoadStats {
+  font-size: max(0.86em, 0.75rem) !important;
+  font-weight: 500 !important;
+  margin: 0 !important;
+  color: var(--CreditsMuted);
+  opacity: 1;
+}
+
+#SpicyLyricsPage.SpicyRenderer.CreditsFollowLastLine .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer.EndsOnOppositeLine > .SongCredits > .LoadStats {
+  text-align: end;
+}
+
+/* Reads as part of the credits; the faint underline on hover is the same one the source link uses. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LoadStats .LoadStatsButton {
+  anchor-name: --sl-load-stats;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit !important;
+  font-variant-numeric: tabular-nums;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: transparent;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LoadStats .LoadStatsButton:is(:hover, :focus-visible) {
+  color: var(--color-text-primary);
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LoadStats .LoadStatsButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A fast API request: the bolt sits in the line's own tone, like a glyph of the text. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LoadStats .LoadStatsBolt {
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-end: 0.25em;
+  vertical-align: -0.06em;
+}
+
+/* ── Card ─────────────────────────────────────────────────────────────────
+   The settings modal's lavender glass, made denser: it floats over the lyrics
+   and their background with no scrim behind it. */
+
+.SLLoadStatsCard {
+  --sl-sp-field: oklch(0.3 0.095 297);
+  --sl-sp-field-deep: oklch(0.235 0.08 297);
+  --sl-sp-ink: oklch(0.87 0.08 297);
+  --sl-sp-ink-muted: oklch(0.775 0.058 297);
+  --sl-sp-cta: oklch(0.955 0.022 297);
+  --sl-sp-cta-ink: oklch(0.25 0.09 297);
+  --slls-hairline: color-mix(in oklab, var(--sl-sp-ink) 12%, transparent);
+
+  position-anchor: --sl-load-stats;
+  position-area: top span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  inset: auto;
+  margin: 0 0 8px;
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 16px 14px 14px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    165deg,
+    color-mix(in oklab, var(--sl-sp-field) 80%, transparent) 0%,
+    color-mix(in oklab, var(--sl-sp-field-deep) 88%, transparent) 100%
+  );
+  -webkit-backdrop-filter: blur(40px) saturate(1.6);
+  backdrop-filter: blur(40px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--sl-sp-ink) 24%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--sl-sp-ink) 16%, transparent),
+    0 24px 64px -12px rgba(0, 0, 0, 0.45),
+    0 8px 16px -4px rgba(0, 0, 0, 0.28);
+  color: var(--sl-sp-ink);
+  font-family: var(--encore-body-font-stack, var(--fallback-fonts, sans-serif));
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  /* Grows out of the line it was opened from. Closing is quicker than opening. */
+  transform-origin: bottom left;
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+  transition:
+    opacity 0.12s var(--ease-out),
+    transform 0.12s var(--ease-out),
+    overlay 0.12s allow-discrete,
+    display 0.12s allow-discrete;
+}
+
+.SLLoadStatsCard:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.2s;
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+.SLLoadStatsCard .SLLS-Head {
+  padding-inline: 4px;
+}
+
+.SLLoadStatsCard .SLLS-Total {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.SLLoadStatsCard .SLLS-Num {
+  font-size: 2.75rem;
+  font-weight: var(--w-bold);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+/* Beside a fast number, in the card's one bright accent. */
+.SLLoadStatsCard .SLLS-Bolt {
+  flex: none;
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-end: 6px;
+  color: var(--sl-sp-cta);
+}
+
+/* Gives back the number's negative tracking after its last digit, plus a hairline so digits
+   with a wide crossbar (4, 7) don't touch the "m". */
+.SLLoadStatsCard .SLLS-Unit {
+  margin-inline-start: calc(2.75rem * 0.035 + 2px);
+  color: var(--sl-sp-ink-muted);
+  font-size: 1.05rem;
+  font-weight: var(--w-semibold);
+}
+
+.SLLoadStatsCard .SLLS-Caption {
+  margin: 6px 0 0;
+  color: var(--sl-sp-ink-muted);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line);
+}
+
+.SLLoadStatsCard .SLLS-GroupTitle {
+  margin: 0 0 6px 4px;
+  color: var(--sl-sp-ink-muted);
+  font-size: var(--text-caption-size);
+  font-weight: var(--w-semibold);
+  line-height: var(--text-caption-line);
+  letter-spacing: 0.01em;
+}
+
+.SLLoadStatsCard .SLLS-List {
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--sl-sp-ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--slls-hairline);
+}
+
+.SLLoadStatsCard .SLLS-Row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: var(--text-caption-size);
+}
+
+.SLLoadStatsCard .SLLS-Row + .SLLS-Row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 0;
+  height: 1px;
+  background: var(--slls-hairline);
+}
+
+.SLLoadStatsCard .SLLS-Row dt {
+  flex: none;
+  color: var(--sl-sp-ink-muted);
+}
+
+.SLLoadStatsCard .SLLS-Row dd {
+  flex: 1;
+  margin: 0;
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* Timing rows: label, the step's place in the whole load, its time. */
+.SLLoadStatsCard .SLLS-Row[data-k] dt {
+  width: 6.25rem;
+}
+
+.SLLoadStatsCard .SLLS-Row[data-k] dd {
+  flex: none;
+  min-width: 3.5rem;
+}
+
+.SLLoadStatsCard .SLLS-Track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--sl-sp-ink) 10%, transparent);
+  overflow: hidden;
+}
+
+/* Each bar starts where the step before it ended. They fill in that order when the
+   card opens, so the sequence reads before the numbers do. */
+.SLLoadStatsCard .SLLS-Bar {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--start) * 100%);
+  width: max(3px, calc(var(--share) * 100%));
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--sl-sp-ink) 55%, transparent);
+  transform-origin: left center;
+  animation: slls-fill calc(0.12s + var(--share) * 0.36s) var(--ease-out) both;
+  animation-delay: calc(0.08s + var(--start) * 0.36s);
+}
+
+/* The whole load, on-device steps included, closes the list. */
+/* Time the check sat waiting on the user: shown, but not part of the load. */
+.SLLoadStatsCard .SLLS-HeldRow dd {
+  color: var(--sl-sp-ink-muted);
+}
+
+.SLLoadStatsCard .SLLS-TotalRow dt {
+  flex: 1;
+}
+
+/* The request itself, to the server and back: the bright bar is the big number. */
+.SLLoadStatsCard .SLLS-Row[data-k="trip"] .SLLS-Bar {
+  background: var(--sl-sp-cta);
+}
+
+@keyframes slls-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Quiet, like the settings search field: the trip bar keeps the only bright fill. */
+.SLLoadStatsCard .SLLS-Copy {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--sl-sp-ink) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--slls-hairline);
+  color: var(--sl-sp-ink);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    transform 0.12s var(--ease-out);
+}
+
+.SLLoadStatsCard .SLLS-Copy:hover {
+  background: color-mix(in oklab, var(--sl-sp-ink) 16%, transparent);
+}
+
+.SLLoadStatsCard .SLLS-Copy:active {
+  transform: scale(0.97);
+}
+
+.SLLoadStatsCard .SLLS-Copy:focus-visible {
+  outline: 2px solid var(--sl-sp-cta);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .SLLoadStatsCard,
+  .SLLoadStatsCard:popover-open {
+    transform: none;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .SLLoadStatsCard .SLLS-Bar {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .SLLoadStatsCard {
+    background: linear-gradient(165deg, var(--sl-sp-field) 0%, var(--sl-sp-field-deep) 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
