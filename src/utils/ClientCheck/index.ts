@@ -45,6 +45,7 @@ let fails = 0;
 let blockedUntil = 0;
 let frontNext = false;
 let missedUri: string | undefined;
+let reloadUri: string | undefined;
 let freshRejects = 0;
 let lastIssue: [string, number] | null = null;
 const holds: [number, number | null][] = [];
@@ -187,6 +188,7 @@ function onRefused(active: Run, reason: string): void {
   active.card?.idle();
   active.refused += 1;
   if (active.boxOpen) {
+    noteIssue(reason);
     const delayMs = BOX_RETRY_MS * Math.min(2 ** (active.refused - 1), 16);
     logger.info("Pass refused, asking again", { refused: active.refused, delayMs });
     restartSoon(active, delayMs);
@@ -204,6 +206,7 @@ function onRefused(active: Run, reason: string): void {
 function onWidgetError(active: Run, reason: string): void {
   logger.info("Handling widget error", { front: active.front, boxOpen: active.boxOpen, retried: active.retried });
   if (active.boxOpen) {
+    noteIssue(reason);
     restartSoon(active);
     return;
   }
@@ -475,7 +478,15 @@ export function NoteClientCheckDenied(uri: string, sent: Headers): void {
       noteIssue("pass rejected");
     }
   }
-  if (!run && !frontNext && !validPass() && Date.now() >= blockedUntil) startRun(false);
+  const current = validPass();
+  if (current && current.v !== sentPass) reloadUri = uri;
+  if (!run && !frontNext && !current && Date.now() >= blockedUntil) startRun(false);
+}
+
+export function ClientCheckFetchDone(uri: string): void {
+  if (reloadUri !== uri) return;
+  reloadUri = undefined;
+  if (IsClientCheckRecheck(uri)) Global.Event.evoke("clientcheck:passed");
 }
 
 export function NoteClientCheckCleared(uri: string): void {

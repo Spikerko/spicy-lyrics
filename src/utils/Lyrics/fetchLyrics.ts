@@ -19,7 +19,7 @@ import { onExperimentChange } from "../experiments.ts";
 import { getRemoteConfig } from "../remoteConfig.ts";
 import { EnsureWinterTrack, GetWinterTrackQuery, TakeWinterTrack } from "../../components/DynamicBG/Seasonal/WinterTracks.ts";
 import { ClearPinnedCredits } from "./Applyer/Credits/PinnedCredits.ts";
-import { ClientCheckHeldMs, ClientCheckNudge, ClientCheckRemount, IsClientCheckEnabled, IsClientCheckRecheck, NoteClientCheckCleared, NoteClientCheckDenied, WaitForClientCheck } from "../ClientCheck/index.ts";
+import { ClientCheckFetchDone, ClientCheckHeldMs, ClientCheckNudge, ClientCheckRemount, IsClientCheckEnabled, IsClientCheckRecheck, NoteClientCheckCleared, NoteClientCheckDenied, WaitForClientCheck } from "../ClientCheck/index.ts";
 
 const lyricsLogger = new Logger("Lyrics Pipeline");
 const lyricsCacheLogger = new Logger("Lyrics Cache");
@@ -254,6 +254,7 @@ async function fetchLyricsFor(uri: string): Promise<FetchLyricsResult> {
       inFlightUri = null;
       $currentlyFetching.set(false);
     }
+    ClientCheckFetchDone(uri);
   }
 }
 
