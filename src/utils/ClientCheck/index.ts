@@ -45,7 +45,7 @@ let fails = 0;
 let blockedUntil = 0;
 let frontNext = false;
 let missedUri: string | undefined;
-let reloadUri: string | undefined;
+let denied: { uri: string; sent: string | undefined } | undefined;
 let freshRejects = 0;
 let lastIssue: [string, number] | null = null;
 const holds: [number, number | null][] = [];
@@ -478,15 +478,16 @@ export function NoteClientCheckDenied(uri: string, sent: Headers): void {
       noteIssue("pass rejected");
     }
   }
-  const current = validPass();
-  if (current && current.v !== sentPass) reloadUri = uri;
-  if (!run && !frontNext && !current && Date.now() >= blockedUntil) startRun(false);
+  denied = { uri, sent: sentPass };
+  if (!run && !frontNext && !validPass() && Date.now() >= blockedUntil) startRun(false);
 }
 
 export function ClientCheckFetchDone(uri: string): void {
-  if (reloadUri !== uri) return;
-  reloadUri = undefined;
-  if (IsClientCheckRecheck(uri)) Global.Event.evoke("clientcheck:passed");
+  if (denied?.uri !== uri) return;
+  const { sent } = denied;
+  denied = undefined;
+  const pass = validPass();
+  if (pass && pass.v !== sent && recheck.has(uri)) Global.Event.evoke("clientcheck:passed");
 }
 
 export function NoteClientCheckCleared(uri: string): void {
