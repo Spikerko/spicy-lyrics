@@ -282,6 +282,9 @@ type UnitResult = { texts: string[]; gaps: boolean[]; complete: boolean };
 const endsSentence = (chars: string[], at: number): boolean =>
   "!?！？。".includes(chars[at]) || (chars[at] === "." && chars[at - 1] !== "." && chars[at + 1] !== ".");
 
+const LATIN_WORDS = /[\p{Script=Latin}\p{M}\p{N}'’]+/gu;
+const LATIN_WORD_CHAR = /[\p{Script=Latin}\p{M}\p{N}'’]/u;
+
 /**
  * Capitalizes the first romanized word of the line and of every sentence in
  * it (sou kanzentai? AI? nante → Sou kanzentai? AI? Nante). Words already in
@@ -290,11 +293,19 @@ const endsSentence = (chars: string[], at: number): boolean =>
 const capitalizeSentences = (texts: string[], originals: string[]) => {
   let starts = true;
   texts.forEach((text, i) => {
-    const romanized = text !== originals[i] && !/^[^\p{L}]*\p{Script=Latin}/u.test(originals[i]);
+    // Decided per word: a Line or Static entry holds the whole line, Latin and romanized words alike.
+    const written = new Set(originals[i].match(LATIN_WORDS));
     const chars = [...text];
     chars.forEach((c, at) => {
       if (/\p{L}/u.test(c)) {
-        if (starts && romanized) chars[at] = c.toUpperCase();
+        if (starts) {
+          // The whole word, so 'cause and 2am match the source as written.
+          let from = at;
+          while (from > 0 && LATIN_WORD_CHAR.test(chars[from - 1])) from--;
+          let to = at;
+          while (to < chars.length && LATIN_WORD_CHAR.test(chars[to])) to++;
+          if (!written.has(chars.slice(from, to).join(""))) chars[at] = c.toUpperCase();
+        }
         starts = false;
       } else if (endsSentence(chars, at)) {
         starts = true;
