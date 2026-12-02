@@ -145,6 +145,7 @@ export function getBackgroundMotionState() {
       rendering: runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key),
       inPopup: kawarpCanvases.get(kawarp)?.ownerDocument !== document,
       blurPasses: kawarp.blurPasses,
+      followsVideo: !!(kawarp as unknown as { video?: unknown }).video,
       scale: kawarp.scale,
       time: (kawarp as unknown as KawarpClock).accumulatedTime,
     })),

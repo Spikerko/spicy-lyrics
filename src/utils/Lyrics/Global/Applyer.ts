@@ -71,7 +71,7 @@ export default async function ApplyLyrics(lyricsContent: FetchLyricsResult): Pro
   const currentUri = SpotifyPlayer.GetUri();
   if (requestedUri && currentUri && requestedUri !== currentUri) return;
 
-  ClientCheckYield();
+  ClientCheckYield(requestedUri);
 
   // Every apply takes a token, so one parked on the skeleton frame below can
   // tell that any later apply — notice or lyrics — has already painted.

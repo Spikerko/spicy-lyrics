@@ -41,10 +41,15 @@ export const Clamp = (value: number, min: number, max: number): number => {
 };
 
 const LetterGlowMultiplier_Opacity = 185;
+// Spring renderer letters: 185 clamped to full alpha for most of each letter, which read as too strong.
+const SpringLetterGlowMultiplier_Opacity = 80;
+const letterGlowOpacity = (glow: number) =>
+  glow * (isBloomRenderer() ? LetterGlowMultiplier_Opacity : SpringLetterGlowMultiplier_Opacity);
+const letterGlowBlur = (glow: number) => 4 + (isBloomRenderer() ? 12 : 8) * glow;
 
 const ScaleRange = [
   { Time: 0, Value: 0.95 },
-  { Time: 0.7, Value: 1.0505 /* 1.025 */ },
+  { Time: 0.7, Value: 1.04 /* 1.025 */ },
   { Time: 1, Value: 1 },
 ];
 
@@ -107,6 +112,11 @@ let LetterYOffsetSpline = GetSpline(
 const GlowSpline = GetSpline(GlowRange);
 
 const YOffsetDamping = 0.4;
+// Spring renderer only: less overshoot so sung words settle instead of bouncing.
+const SpringYOffsetDamping = 0.52;
+// Spring renderer letters: each letter replays the whole rise, so they need near-critical damping to not wobble.
+const SpringLetterYOffsetDamping = 0.75;
+const SpringLetterScaleDamping = 0.8;
 // const YOffsetFrequency = 1.25;
 // const ScaleDamping = 0.6;
 // const ScaleFrequency = 0.7;
@@ -223,8 +233,16 @@ let DotOpacitySpline = GetSpline(getDotOpacityRange(isBloomRenderer()));
 
 const createLetterSprings = () => {
   return {
-    Scale: new Spring(LetterScaleSpline.at(0), ScaleFrequency, ScaleDamping),
-    YOffset: new Spring(LetterYOffsetSpline.at(0), YOffsetFrequency, YOffsetDamping),
+    Scale: new Spring(
+      LetterScaleSpline.at(0),
+      ScaleFrequency,
+      isBloomRenderer() ? ScaleDamping : SpringLetterScaleDamping
+    ),
+    YOffset: new Spring(
+      LetterYOffsetSpline.at(0),
+      YOffsetFrequency,
+      isBloomRenderer() ? YOffsetDamping : SpringLetterYOffsetDamping
+    ),
     Glow: new Spring(GlowSpline.at(0), GlowFrequency, GlowDamping),
   };
 };
@@ -1074,7 +1092,7 @@ const createWordSprings = () => {
   }
   return {
     Scale: new Spring(ScaleSpline.at(0), ScaleFrequency, ScaleDamping),
-    YOffset: new Spring(YOffsetSpline.at(0), YOffsetFrequency, YOffsetDamping),
+    YOffset: new Spring(YOffsetSpline.at(0), YOffsetFrequency, SpringYOffsetDamping),
     Glow: new Spring(GlowSpline.at(0), GlowFrequency, GlowDamping),
   };
 };
@@ -1781,8 +1799,21 @@ export function Animate(position: number): void {
                   letter.EndTime
                 );
 
-                // Apply proximity-based animation if an active letter is found
-                if (activeLetterIndex !== -1) {
+                if (!isBloomRenderer()) {
+                  // Spring: each letter follows its own timing, so the letters around the active one
+                  // don't rise and fall with it. Its glow runs from its start to the word's end, so it
+                  // fades out slowly behind the singing instead of dropping when the next letter starts.
+                  const ownProgress = getProgressPercentage(ProcessedPosition, letter.StartTime, letter.EndTime);
+                  targetScale = LetterScaleSpline.at(ownProgress);
+                  targetYOffset = LetterYOffsetSpline.at(ownProgress);
+                  // The glow curve bulges to ~1.4 between its two peaks, which over this longer span would
+                  // hold the glow at full strength; capped at 1.
+                  targetGlow = Math.min(
+                    1,
+                    GlowSpline.at(getProgressPercentage(ProcessedPosition, letter.StartTime, word.EndTime))
+                  );
+                } else if (activeLetterIndex !== -1) {
+                  // Apply proximity-based animation if an active letter is found
                   // Get the base animation values for the active letter
                   const percentageCount = isBloomRenderer()
                     ? getProgressPercentage(ProcessedPosition, word.StartTime, word.EndTime)
@@ -1831,13 +1862,7 @@ export function Animate(position: number): void {
                   targetGlow = restingGlow + (baseGlow - restingGlow) * glowFalloff;
                 } // else - if no active letter, targets remain at resting state set above
 
-                // Only override values for NotSung letters or for letters in a non-Active word
-                if (letterState === "NotSung" && !isBloomRenderer()) {
-                  // NotSung letters always use resting values
-                  targetScale = LetterScaleSpline.at(0);
-                  targetYOffset = LetterYOffsetSpline.at(0);
-                  targetGlow = GlowSpline.at(0);
-                } else if (letterState === "Sung" && activeLetterIndex === -1) {
+                if (isBloomRenderer() && letterState === "Sung" && activeLetterIndex === -1) {
                   // Only apply SungLetterGlow to letters in words that don't have an active letter
                   // This preserves our proximity-based animation for active words
                   targetGlow = GlowSpline.at(SungLetterGlow);
@@ -1913,13 +1938,13 @@ export function Animate(position: number): void {
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-blur-radius",
-                  `${4 + 12 * currentGlow}px`,
+                  `${letterGlowBlur(currentGlow)}px`,
                   0.5
                 );
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-opacity",
-                  `${currentGlow * LetterGlowMultiplier_Opacity}%`,
+                  `${letterGlowOpacity(currentGlow)}%`,
                   1
                 );
               }
@@ -1977,13 +2002,13 @@ export function Animate(position: number): void {
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-blur-radius",
-                  `${4 + 12 * currentGlow}px`,
+                  `${letterGlowBlur(currentGlow)}px`,
                   0.5
                 );
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-opacity",
-                  `${currentGlow * LetterGlowMultiplier_Opacity}%`,
+                  `${letterGlowOpacity(currentGlow)}%`,
                   1
                 );
               }
@@ -2038,13 +2063,13 @@ export function Animate(position: number): void {
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-blur-radius",
-                  `${4 + 12 * currentGlow}px`,
+                  `${letterGlowBlur(currentGlow)}px`,
                   0.5
                 );
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-opacity",
-                  `${currentGlow * LetterGlowMultiplier_Opacity}%`,
+                  `${letterGlowOpacity(currentGlow)}%`,
                   1
                 );
               }
@@ -2444,13 +2469,13 @@ export function Animate(position: number): void {
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-blur-radius",
-                  `${4 + 12 * currentGlow}px`,
+                  `${letterGlowBlur(currentGlow)}px`,
                   0.5
                 );
                 setStyleIfChanged(
                   letter.HTMLElement,
                   "--text-shadow-opacity",
-                  `${currentGlow * LetterGlowMultiplier_Opacity}%`,
+                  `${letterGlowOpacity(currentGlow)}%`,
                   1
                 );
               }
