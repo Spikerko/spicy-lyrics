@@ -157,6 +157,12 @@
 			"expected": ["Gachi? 'cause"]
 		},
 		{
+			"id": "ko-unromanized-script-untouched",
+			"lang": "ko",
+			"syllables": ["같이? ", "բարև"],
+			"expected": ["Gachi? ", "բարև"]
+		},
+		{
 			"id": "ko-joha",
 			"lang": "ko",
 			"syllables": ["좋", "아 ", "좋", "다"],

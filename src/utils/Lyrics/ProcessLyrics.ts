@@ -295,10 +295,12 @@ const capitalizeSentences = (texts: string[], originals: string[]) => {
   texts.forEach((text, i) => {
     // Decided per word: a Line or Static entry holds the whole line, Latin and romanized words alike.
     const written = new Set(originals[i].match(LATIN_WORDS));
+    // Text left as it was (a romanizer that didn't load) isn't romanized; a capital would pass for it.
+    const changed = text !== originals[i];
     const chars = [...text];
     chars.forEach((c, at) => {
       if (/\p{L}/u.test(c)) {
-        if (starts) {
+        if (starts && changed) {
           // The whole word, so 'cause and 2am match the source as written.
           let from = at;
           while (from > 0 && LATIN_WORD_CHAR.test(chars[from - 1])) from--;
