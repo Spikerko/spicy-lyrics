@@ -4,6 +4,7 @@ import {
   $hideNpvLyricsWhenUnavailable,
   $lockedMediaBox,
   $motionArtwork,
+  $motionArtworkBackground,
   $motionArtworkOnStage,
   $motionArtworkPriority,
   $popupLyricsAllowed,
@@ -22,6 +23,10 @@ import { $isGlobalNav } from "../../../utils/uiState.ts";
 import { Segmented, Select, Toggle } from "./components.tsx";
 import { InterfaceIcon } from "./icons.tsx";
 import type { GroupDef, SectionDef } from "./model.ts";
+
+function useMotionRowDisabled(): string | false {
+  return useStore($motionArtwork) ? false : "Turn on Motion Artwork to change this.";
+}
 
 // The two stage rows only mean something with motion artwork on and the Canvas Stage running.
 function useStageRowDisabled(): string | false {
@@ -149,6 +154,22 @@ const groups: GroupDef[] = [
         keywords: "animated cover art album video moving artwork",
         Control: ({ label }) => (
           <Toggle label={label} checked={useStore($motionArtwork)} onChange={(v) => $motionArtwork.set(v)} />
+        ),
+      },
+      {
+        id: "motionArtworkBackground",
+        label: "Motion Artwork Background",
+        description:
+          "While the motion artwork plays on the cover, draw the background from it. Off keeps the still cover in the background.",
+        keywords: "animated cover dynamic background video moving artwork",
+        useDisabled: useMotionRowDisabled,
+        Control: ({ disabled, label }) => (
+          <Toggle
+            label={label}
+            checked={useStore($motionArtworkBackground)}
+            onChange={(v) => $motionArtworkBackground.set(v)}
+            disabled={disabled}
+          />
         ),
       },
       {

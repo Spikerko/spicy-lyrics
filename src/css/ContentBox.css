@@ -76,6 +76,11 @@
   --LyricsRightSidePadding: 15.5cqw;
 }
 
+/* Cinema View's cover-and-title layout shows a larger cover; everything in the NowBar scales with it. */
+#SpicyLyricsPage.Fullscreen:not(.Exp_PlayerBelowCover, .CompactMode, .ForcedCompactMode, .CanvasImmersive) {
+  --NowBarWidth: calc(min(30cqw, 52cqh) * 1.14);
+}
+
 #SpicyLyricsPage:not(.SpicyRenderer) {
   --LyricsLeftSidePadding: 10cqw;
   --LyricsRightSidePadding: 8cqw;
@@ -153,6 +158,16 @@
 
 #SpicyLyricsPage .ContentBox .NowBar:has(> .Header:not(:has(> .Timeline))) {
   padding-top: calc(50cqh - var(--NowBarWidth) * 0.6);
+}
+
+/* Cinema View's cover-and-title layout sits 14.5px above centre while lyrics are beside it; outside
+   document fullscreen it never reaches into Spotify's title band. */
+#SpicyLyricsPage.Fullscreen:not(.Exp_PlayerBelowCover, .CompactMode, .ForcedCompactMode, .CanvasImmersive) .ContentBox:not(.LyricsHidden) .NowBar {
+  padding-top: calc(50cqh - var(--NowBarWidth) * 0.625 - 14.5px);
+}
+
+:root:not(:fullscreen) #SpicyLyricsPage.Fullscreen:not(.Exp_PlayerBelowCover, .CompactMode, .ForcedCompactMode, .CanvasImmersive) .ContentBox:not(.LyricsHidden) .NowBar {
+  padding-top: max(calc(50cqh - var(--NowBarWidth) * 0.625 - 14.5px), calc(var(--NativeChromeMid, 0px) * 2 + 12px));
 }
 
 #SpicyLyricsPage .ContentBox .NowBar.LeftSide.Active {

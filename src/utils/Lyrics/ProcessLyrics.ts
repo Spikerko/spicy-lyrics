@@ -135,7 +135,13 @@ const loadPackagesForScripts = async (
 };
 
 const romanizeCyrillicText = (text: string, ukrainian: boolean): string => {
-  const result = cyrillicToLatin(text, ukrainian ? "ukr" : "rus");
+  // х is kh, the usual spelling, where the Russian table writes x. It's swapped
+  // before converting, so a Latin x already in the text stays as it is.
+  const spelled = text
+    .replace(/Х(?=\p{Ll})/gu, "Kh")
+    .replace(/Х/g, "KH")
+    .replace(/х/g, "kh");
+  const result = cyrillicToLatin(spelled, ukrainian ? "ukr" : "rus");
   if (result == null) return text;
   // щ is shch, and the hard and soft signs aren't said on their own.
   return result.replace(/([Ss])hh/g, "$1hch").replace(/[ʺʹ]/g, "");
@@ -271,6 +277,47 @@ const byCharacter = (
 
 type UnitResult = { texts: string[]; gaps: boolean[]; complete: boolean };
 
+// Ends a sentence: ! and ? (either width), 。, or a single full stop ("..."
+// trails off, so the next word stays lowercase).
+const endsSentence = (chars: string[], at: number): boolean =>
+  "!?！？。".includes(chars[at]) || (chars[at] === "." && chars[at - 1] !== "." && chars[at + 1] !== ".");
+
+const LATIN_WORDS = /[\p{Script=Latin}\p{M}\p{N}'’]+/gu;
+const LATIN_WORD_CHAR = /[\p{Script=Latin}\p{M}\p{N}'’]/u;
+
+/**
+ * Capitalizes the first romanized word of the line and of every sentence in
+ * it (sou kanzentai? AI? nante → Sou kanzentai? AI? Nante). Words already in
+ * Latin letters stay as written, and so does a syllable left unchanged.
+ */
+const capitalizeSentences = (texts: string[], originals: string[]) => {
+  let starts = true;
+  texts.forEach((text, i) => {
+    // Decided per word: a Line or Static entry holds the whole line, Latin and romanized words alike.
+    const written = new Set(originals[i].match(LATIN_WORDS));
+    // Text left as it was (a romanizer that didn't load) isn't romanized; a capital would pass for it.
+    const changed = text !== originals[i];
+    const chars = [...text];
+    chars.forEach((c, at) => {
+      if (/\p{L}/u.test(c)) {
+        if (starts && changed) {
+          // The whole word, so 'cause and 2am match the source as written.
+          let from = at;
+          while (from > 0 && LATIN_WORD_CHAR.test(chars[from - 1])) from--;
+          let to = at;
+          while (to < chars.length && LATIN_WORD_CHAR.test(chars[to])) to++;
+          if (!written.has(chars.slice(from, to).join(""))) chars[at] = c.toUpperCase();
+        }
+        starts = false;
+      } else if (endsSentence(chars, at)) {
+        starts = true;
+      }
+    });
+    texts[i] = chars.join("");
+  });
+};
+
+
 const romanizeUnit = async (
   unit: RomanizeUnit,
   scripts: RomanizationBranch[],
@@ -380,15 +427,7 @@ const romanizeUnit = async (
     }
   }
 
-  // The line starts with a capital when its first word is a romanized one
-  // (words already in Latin letters stay as written).
-  const first = syllables.findIndex((s) => /\p{L}/u.test(s.Text ?? ""));
-  if (capitalize && first >= 0) {
-    const firstLetter = (syllables[first].Text as string).match(/\p{L}/u)?.[0] ?? "";
-    if (!/\p{Script=Latin}/u.test(firstLetter) && texts[first] !== syllables[first].Text) {
-      texts[first] = texts[first].replace(/\p{L}/u, (c) => c.toUpperCase());
-    }
-  }
+  if (capitalize) capitalizeSentences(texts, syllables.map((s) => s.Text ?? ""));
 
   return { texts, gaps, complete };
 };
@@ -433,7 +472,11 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 
 // "written2": the written spelling no longer splits Japanese at spaced
 // syllables, so lyrics cached as "written" read some kanji alone and are redone.
-const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written2" : "said");
+// "written3": hyphenated words stay joined (doki-doki), so lyrics cached as
+// "written2" with a gap after the hyphen are redone.
+// "written4": clause linkers stand apart (itai kara), Latin words keep their
+// apostrophe (I'm), and a one-kanji noun stays on the noun after it.
+const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written4" : "said");
 
 /**
  * Whether lyrics (from the cache, say) carry the Japanese spelling currently
