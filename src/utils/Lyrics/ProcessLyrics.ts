@@ -509,6 +509,11 @@ export const ProcessLyrics = async (lyrics: any): Promise<boolean> => {
 
   const presentScripts = detectPresentScripts(scriptText, language, languageISO2);
 
+  // Which Japanese spelling the lyrics carry, so cached lyrics made with the
+  // other one are romanized again (see JapaneseRomajiIsCurrent). Set even when
+  // the file supplies all the romaji, or those lyrics would never match.
+  if (presentScripts.includes("Japanese")) lyrics.JapaneseRomaji = japaneseRomajiSpelling();
+
   // Skip the work (incl. loading packages) when there are no romanizable scripts
   // or every entry already has a transliteration.
   let appliedRomanization = false;
@@ -520,9 +525,6 @@ export const ProcessLyrics = async (lyrics: any): Promise<boolean> => {
     const packages = await loadPackagesForScripts(presentScripts);
     const ukrainian = UkrainianTextTest.test(scriptText);
     const writtenRomaji = isExperimentEnabled("romajiAsWritten");
-    // Which Japanese spelling the lyrics carry, so cached lyrics made with the
-    // other one are romanized again (see JapaneseRomajiIsCurrent).
-    if (presentScripts.includes("Japanese")) lyrics.JapaneseRomaji = japaneseRomajiSpelling();
     for (const unit of units) {
       if (unit.syllables.every(hasTransliteration)) continue;
       try {
