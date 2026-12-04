@@ -8,6 +8,7 @@ import { isExperimentEnabled } from "../../../experiments.ts";
 import { IdleEmphasisLyricsScale, IdleLyricsScale } from "../../Animator/Shared.ts";
 import { ConvertTime } from "../../ConvertTime.ts";
 import { HasLyricsText } from "../../EmptyLines.ts";
+import { NeedsRomanization } from "../../NeedsRomanization.ts";
 import isRtl from "../../isRtl.ts";
 import { IsLetterCapable, MinLetterCapableDuration } from "./IsLetterCapable.ts";
 import { SplitLetters } from "./SplitLetters.ts";
@@ -191,7 +192,9 @@ export function AppendSyllableRomanization(
     paced.push(parts && { Syllable: syllable, Parts: parts });
   }
 
-  if (pieces.length === 0 || bare(shown) === bare(original)) return;
+  // A line in Latin letters only has nothing to romanize (cached lyrics can
+  // still carry romaji a lyrics file gave one).
+  if (pieces.length === 0 || !NeedsRomanization(original) || bare(shown) === bare(original)) return;
   if (isExperimentEnabled("animatedUnderRows")) pieces.forEach((piece, i) => prepareAnimatedPiece(piece, paced[i]));
   lineElem.appendChild(row);
   timedRows.set(lineElem, pieces);
@@ -256,7 +259,7 @@ function prepareAnimatedPiece(piece: RomanizedPiece, paced?: { Syllable: any; Pa
 export function AppendLineRomanization(lineElem: HTMLElement, entry: any): void {
   if (!hasRomanization(entry) || !HasLyricsText(entry?.Text)) return;
   const text = StripZeroWidth(entry.TransliteratedText).replace(/\s+/g, " ").trim();
-  if (bare(text) === bare(entry.Text)) return;
+  if (!NeedsRomanization(entry.Text) || bare(text) === bare(entry.Text)) return;
   const row = createRow(false);
   row.textContent = text;
   lineElem.appendChild(row);

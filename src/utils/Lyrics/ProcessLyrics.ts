@@ -6,7 +6,8 @@ import * as KuromojiAnalyzer from "./KuromojiAnalyzer.ts";
 import { PageContainer } from "../../components/Pages/PageView.ts";
 import Logger from "../Logger.ts";
 import { getRemoteConfig } from "../remoteConfig.ts";
-import { StripEmptyLyricsLines } from "./EmptyLines.ts";
+import { HasLyricsText, StripEmptyLyricsLines } from "./EmptyLines.ts";
+import { NeedsRomanization } from "./NeedsRomanization.ts";
 import { RomanizeJapaneseLine, RomanizeKanaOnly } from "./RomanizeJapaneseLine.ts";
 import {
   RomanizeJapaneseLineLegacy,
@@ -479,9 +480,11 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // "written5": romaji a lyrics file supplies with its words run together gets
 // gaps, capitals and punctuation (tidyRunTogetherRomaji). With that experiment
 // off nothing else changed, so the spelling is still "written4".
+// "written6": lines in Latin letters only lose the romaji a file gives them,
+// so lyrics cached as "written5" are redone.
 const japaneseRomajiSpelling = () => {
   if (!isExperimentEnabled("romajiAsWritten")) return "said";
-  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written5" : "written4";
+  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written6" : "written4";
 };
 
 // Share of a song's lines with run-together romaji above which the song is
@@ -681,11 +684,24 @@ export const ProcessLyrics = async (lyrics: any): Promise<boolean> => {
   // Transliterations the API already shipped are preferred and never overwritten,
   // but we still romanize any entry that's missing one — partial API data should
   // not leave gaps.
-  const hadApiTransliterations = lyrics.HasTransliterations === true;
-
   StripEmptyLyricsLines(lyrics);
 
   const { francText, scriptText, units } = gatherText(lyrics);
+
+  // A line written only in Latin letters has nothing to romanize, so romaji a
+  // lyrics file gives one anyway ("ayy" under "Ayy,") is dropped, in both the
+  // row under the line and the view that shows romaji in its place.
+  for (const unit of units) {
+    const text = unit.syllables.map((s) => s.Text ?? "").join("");
+    if (!HasLyricsText(text) || NeedsRomanization(text)) continue;
+    for (const syllable of unit.syllables) {
+      delete syllable.TransliteratedText;
+      delete syllable.TransliteratedIsPartOfWord;
+    }
+  }
+  const hadApiTransliterations =
+    lyrics.HasTransliterations === true &&
+    units.some((unit) => unit.syllables.some(hasTransliteration));
 
   const language = franc(francText);
   const languageISO2 = langs.where("3", language)?.["1"];
