@@ -19,14 +19,14 @@ import { onExperimentChange } from "../experiments.ts";
 import { getRemoteConfig } from "../remoteConfig.ts";
 import { EnsureWinterTrack, GetWinterTrackQuery, TakeWinterTrack } from "../../components/DynamicBG/Seasonal/WinterTracks.ts";
 import { ClearPinnedCredits } from "./Applyer/Credits/PinnedCredits.ts";
-import { ClientCheckHeldMs, ClientCheckNudge, ClientCheckRemount, IsClientCheckEnabled, IsClientCheckRecheck, NoteClientCheckCleared, NoteClientCheckDenied, WaitForClientCheck } from "../ClientCheck/index.ts";
+import { ClientCheckFetchDone, ClientCheckHeldMs, ClientCheckNudge, ClientCheckRemount, IsClientCheckEnabled, IsClientCheckRecheck, NoteClientCheckCleared, NoteClientCheckDenied, WaitForClientCheck } from "../ClientCheck/index.ts";
 
 const lyricsLogger = new Logger("Lyrics Pipeline");
 const lyricsCacheLogger = new Logger("Lyrics Cache");
 
 // A getter, because the expiry is computed on every write: a pushed TTL applies
 // to entries cached from then on, while existing ones keep the one they got.
-export const LyricsStore = GetExpireStore<any>("SpicyLyrics_LyricsStore_g1", 6, {
+export const LyricsStore = GetExpireStore<any>("SpicyLyrics_LyricsStore_g1", 7, {
   Unit: "Days",
   get Duration() {
     return getRemoteConfig().cache.lyricsTtlDays;
@@ -254,6 +254,7 @@ async function fetchLyricsFor(uri: string): Promise<FetchLyricsResult> {
       inFlightUri = null;
       $currentlyFetching.set(false);
     }
+    ClientCheckFetchDone(uri);
   }
 }
 
@@ -444,7 +445,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
     const lyricsAccessToken = storage.get("lyricsApiAccessToken") ?? Defaults.LyricsContent.api.accessToken; */
 
   const checkFrom = performance.now();
-  const checkHeaders = await WaitForClientCheck(() => isStaleFetch(uri));
+  const checkHeaders = await WaitForClientCheck(uri);
   if (isStaleFetch(uri)) return null;
   // The backoff is a wait on purpose, not loading time. The check is timed on its own.
   startedAt = performance.now();

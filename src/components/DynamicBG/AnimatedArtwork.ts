@@ -1,11 +1,15 @@
 import "../../css/AnimatedArtwork.css";
+import type Kawarp from "@kawarp/core";
+import type { KawarpVideoOptions } from "@kawarp/core";
+import { onAnimationFrame } from "../../utils/AnimationFrameLoop.ts";
+import Logger from "../../utils/Logger.ts";
 import { getRemoteConfig } from "../../utils/remoteConfig.ts";
-import { isExperimentEnabled } from "../../utils/experiments.ts";
-import { $motionArtwork } from "../../utils/stores.ts";
+import { $motionArtwork, $motionArtworkBackground } from "../../utils/stores.ts";
 import Global from "../Global/Global.ts";
 import { SpotifyPlayer } from "../Global/SpotifyPlayer.ts";
 import { IsCardMode, PageContainer } from "../Pages/PageView.ts";
 import { GetArtworkPlacement } from "./CanvasImmersive.ts";
+import ApplyDynamicBackground, { KawarpMap, PAGE_BACKGROUND_KEY } from "./dynamicBackground.ts";
 import {
   CancelMotionPrefetch,
   ForgetArtworkUrl,
@@ -79,14 +83,16 @@ function isNowBarShown(): boolean {
 function shouldPlay(): boolean {
   const doc = PageContainer?.ownerDocument;
   const placement = GetArtworkPlacement();
-  return !!doc && !doc.hidden && isNowBarShown() && (placement.cover || placement.pending);
+  return (
+    !!doc && !doc.hidden && SpotifyPlayer.IsPlaying && isNowBarShown() && (placement.cover || placement.pending)
+  );
 }
 
 function createVideo(): HTMLVideoElement {
   const video = document.createElement("video");
   video.className = "AnimatedArtwork";
-  // The page background reads its frames (MotionCoverBackground.ts), which WebGL refuses without CORS.
-  if (isExperimentEnabled("motionCoverBackground")) video.crossOrigin = "anonymous";
+  // The CDN allows Spotify's origin; without it the page background can't read the frames.
+  video.crossOrigin = "anonymous";
   video.muted = true;
   video.loop = true;
   video.playsInline = true;
@@ -373,6 +379,7 @@ Global.Event.listen("nowbar:close", () => {
   CancelMotionPrefetch();
   syncPlayback();
 });
+Global.Event.listen("playback:playpause", syncPlayback);
 Global.Event.listen("canvas-stage:change", () => void Refresh());
 Global.Event.listen("motion-artwork:verdict", () => void Refresh());
 $motionArtwork.listen(() => void Refresh());
@@ -386,4 +393,80 @@ Global.Event.listen("fullscreen:open", onLayoutMove);
 Global.Event.listen("fullscreen:exit", onLayoutMove);
 Global.Event.listen("compact-mode:enable", onLayoutMove);
 Global.Event.listen("compact-mode:disable", onLayoutMove);
+
+// ─── Page background ─────────────────────────────────────────────────────────
+//
+// While the video is on the cover, the page's Kawarp background samples it instead of the still
+// cover. Its clock is untouched, so the flow still follows the music and drifts while paused.
+
+const backgroundLogger = new Logger("Motion Artwork Background");
+
+const BACKGROUND_VIDEO_OPTIONS = {
+  // Motion artwork is square.
+  sampleWidth: 96,
+  sampleHeight: 96,
+  // Same easing as the Canvas backgrounds, so cuts in the video ease in.
+  smoothing: 100,
+};
+
+let followedKawarp: Kawarp | null = null;
+let followOptions: KawarpVideoOptions | null = null;
+let followOptionsFor: HTMLVideoElement | null = null;
+// A video Kawarp couldn't read; not retried, as every load makes a new element.
+let failedVideo: HTMLVideoElement | null = null;
+
+// The last video frame stays in Kawarp until an image replaces it, and an apply skips a cover it
+// already holds, so that mark is cleared first.
+function stopFollowingBackground() {
+  const kawarp = followedKawarp;
+  followedKawarp = null;
+  if (!kawarp || KawarpMap.get(PAGE_BACKGROUND_KEY) !== kawarp) return;
+  kawarp.unloadVideo();
+  const box = PageContainer?.querySelector<HTMLElement>(".ContentBox");
+  if (!box) return;
+  box.querySelector(":scope > canvas.spicy-dynamic-bg:not(.transition_Out)")?.removeAttribute("data-cover-id");
+  void ApplyDynamicBackground(box, PAGE_BACKGROUND_KEY);
+}
+
+function backgroundOptionsFor(video: HTMLVideoElement): KawarpVideoOptions {
+  if (followOptions && followOptionsFor === video) return followOptions;
+  followOptionsFor = video;
+  followOptions = {
+    ...BACKGROUND_VIDEO_OPTIONS,
+    onError: (err) => {
+      backgroundLogger.warn("Motion artwork frame unreadable; keeping the cover", err);
+      failedVideo = video;
+      stopFollowingBackground();
+    },
+  };
+  return followOptions;
+}
+
+onAnimationFrame(() => {
+  const kawarp = KawarpMap.get(PAGE_BACKGROUND_KEY);
+  const slot = shownSlot;
+  // The previous album's video stays on the cover for a moment after a skip; the new cover
+  // goes into the background meanwhile, not back to the old video.
+  const video =
+    slot?.played &&
+    slot.video.classList.contains(VISIBLE_CLASS) &&
+    slot.load.albumId === PlayingAlbumId() &&
+    isNowBarShown()
+      ? slot.video
+      : null;
+  if (!kawarp || !video || video === failedVideo || !$motionArtworkBackground.get()) {
+    if (followedKawarp) stopFollowingBackground();
+    return;
+  }
+  // Re-asserted every frame: a cover load replaces the video, and loadVideo with the element
+  // Kawarp already follows only compares options.
+  try {
+    kawarp.loadVideo(video, backgroundOptionsFor(video));
+  } catch (err) {
+    backgroundLogger.warn("Kawarp can't follow the motion artwork", err);
+    failedVideo = video;
+    return;
+  }
+  followedKawarp = kawarp;
+});
 

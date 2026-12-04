@@ -28,7 +28,6 @@ import { isExperimentEnabled } from "./utils/experiments.ts";
 import "./components/DynamicBG/CanvasImmersive.ts";
 import "./components/DynamicBG/AnimatedArtwork.ts";
 import "./components/DynamicBG/NpvCanvasBackground.ts";
-import "./components/DynamicBG/MotionCoverBackground.ts";
 import "./components/DynamicBG/Seasonal/WinterSnow.ts";
 import "./components/DynamicBG/Seasonal/WinterPage.ts";
 import {
@@ -80,7 +79,7 @@ import { guardSpicetifyScrollingFix } from "./utils/scrollFixGuard.ts";
 import "./utils/settings.ts";
 import SLToaster from "./components/ReactComponents/SLToaster.tsx";
 import { RunLegalGate } from "./components/ReactComponents/Legal/LegalGate.tsx";
-import { ClientCheckNudge } from "./utils/ClientCheck/index.ts";
+import { ClientCheckNudge, IsClientCheckRecheck } from "./utils/ClientCheck/index.ts";
 import "./css/Legal.css";
 import { registerSettingsMenu } from "./utils/settings.ts";
 import { exposeToWindow } from "./utils/expose.ts";
@@ -156,6 +155,10 @@ async function main() {
 
   void initSession();
   ClientCheckNudge();
+  Global.Event.listen("clientcheck:passed", () => {
+    const uri = SpotifyPlayer.GetUri();
+    if (uri && IsClientCheckRecheck(uri)) fetchLyrics(uri).then(ApplyLyrics);
+  });
   StartExperimentOverridesSync();
 
   LoadFonts();

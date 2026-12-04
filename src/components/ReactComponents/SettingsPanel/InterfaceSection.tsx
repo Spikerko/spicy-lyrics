@@ -4,6 +4,7 @@ import {
   $hideNpvLyricsWhenUnavailable,
   $lockedMediaBox,
   $motionArtwork,
+  $motionArtworkBackground,
   $motionArtworkOnStage,
   $motionArtworkPriority,
   $popupLyricsAllowed,
@@ -152,6 +153,20 @@ const groups: GroupDef[] = [
         ),
         useShowChildren: () => useStore($motionArtwork),
         children: [
+          {
+            id: "motionArtworkBackground",
+            label: "Motion Artwork Background",
+            description:
+              "While the motion artwork plays on the cover, draw the background from it. Off keeps the still cover in the background.",
+            keywords: "animated cover dynamic background video moving artwork",
+            Control: ({ label }) => (
+              <Toggle
+                label={label}
+                checked={useStore($motionArtworkBackground)}
+                onChange={(v) => $motionArtworkBackground.set(v)}
+              />
+            ),
+          },
           {
             id: "motionArtworkPriority",
             label: "Motion Artwork or Canvas",

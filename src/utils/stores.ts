@@ -242,6 +242,8 @@ export const $timelineOutsideMediaContent = persistAtom<boolean>(
 );
 // The album's animated cover, played over the still one when it has one.
 export const $motionArtwork = persistAtom<boolean>("motionArtwork", true);
+// While the motion artwork plays on the NowBar cover, the dynamic background is drawn from it.
+export const $motionArtworkBackground = persistAtom<boolean>("motionArtworkBackground", true);
 // With Canvas Stage on, what plays when a song has both a Canvas and motion artwork.
 export type MotionArtworkPriority = "motion" | "canvas";
 export const $motionArtworkPriority = persistAtom<MotionArtworkPriority>("motionArtworkPriority", "motion");

@@ -133,6 +133,36 @@
 			"expected": ["Ga", "chi ", "ga", "ja"]
 		},
 		{
+			"id": "ko-whole-line-latin-after",
+			"lang": "ko",
+			"syllables": ["같이? hello"],
+			"expected": ["Gachi? hello"]
+		},
+		{
+			"id": "ko-whole-line-latin-before",
+			"lang": "ko",
+			"syllables": ["hello? 같이"],
+			"expected": ["hello? Gachi"]
+		},
+		{
+			"id": "ko-apostrophe-word-first",
+			"lang": "ko",
+			"syllables": ["'cause ", "너"],
+			"expected": ["'cause ", "neo"]
+		},
+		{
+			"id": "ko-whole-line-apostrophe-after",
+			"lang": "ko",
+			"syllables": ["같이? 'cause"],
+			"expected": ["Gachi? 'cause"]
+		},
+		{
+			"id": "ko-unromanized-script-untouched",
+			"lang": "ko",
+			"syllables": ["같이? ", "բարև"],
+			"expected": ["Gachi? ", "բարև"]
+		},
+		{
 			"id": "ko-joha",
 			"lang": "ko",
 			"syllables": ["좋", "아 ", "좋", "다"],

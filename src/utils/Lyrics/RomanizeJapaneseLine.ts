@@ -115,14 +115,14 @@ const stretches = (token: Token, previous: Token | undefined) => {
   return romanize(previous.reading).slice(-1) === vowel;
 };
 
+/** A piece of a Latin word: letters, digits or an apostrophe. */
+const LATIN_WORD = /^[\p{Script=Latin}\p{N}'’]+$/u;
+
 /**
  * Conjunctive particles that link two clauses are words of their own (itai
  * kara, iku kedo, ame na node); the ones that make a verb form (te, de, ba,
  * nagara) stay on the verb.
  */
-/** A piece of a Latin word: letters, digits or an apostrophe. */
-const LATIN_WORD = /^[\p{Script=Latin}\p{N}'’]+$/u;
-
 const LINKS_CLAUSES = new Set(["から", "けど", "けれど", "けれども", "が", "のに", "ので", "し", "と", "ものの"]);
 
 /**

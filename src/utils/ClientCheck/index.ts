@@ -15,26 +15,23 @@ const COMPACT_BELOW_PX = 340;
 const FRESH_REJECT_WINDOW_MS = 120000;
 const MAX_REFUSALS = 2;
 const CALM_LEAD_MS = 700;
+const BOX_RETRY_MS = 2000;
 const ENABLED = true;
 
 type Headers = Record<string, string>;
 type Pass = { v: string; until: number; at: number };
 type Waiter = {
   done: (headers: Headers) => void;
-  isStale: () => boolean;
   timer: ReturnType<typeof setTimeout> | null;
 };
 type Run = {
   pane: Pane | null;
   card: CheckCard | null;
-  attached: boolean;
-  always: boolean;
+  front: boolean;
   boxOpen: boolean;
   submitting: boolean;
   retried: boolean;
   refused: number;
-  noticing: boolean;
-  noticeTimer: ReturnType<typeof setTimeout> | null;
   timer: ReturnType<typeof setTimeout> | null;
   waiters: Set<Waiter>;
   startedAt: number;
@@ -46,10 +43,16 @@ const recheck = new Set<string>();
 let run: Run | null = null;
 let fails = 0;
 let blockedUntil = 0;
-let heldRetryAt = 0;
-let forceBox = false;
+let frontNext = false;
+let missedUri: string | undefined;
+let denied: { uri: string; sent: string | undefined } | undefined;
 let freshRejects = 0;
+let lastIssue: [string, number] | null = null;
 const holds: [number, number | null][] = [];
+
+function noteIssue(reason: string): void {
+  lastIssue = [reason, Date.now()];
+}
 
 function startHold(): void {
   if (holds.at(-1)?.[1] === null) return;
@@ -114,7 +117,7 @@ function lyricsHost(): HTMLElement | null {
   return PageContainer?.querySelector<HTMLElement>(".LyricsContainer") ?? null;
 }
 
-const hasLiveWaiter = (active: Run) => [...active.waiters].some((waiter) => !waiter.isStale());
+const currentUri = (): string | undefined => Spicetify.Player?.data?.item?.uri;
 
 function settle(active: Run, headers: Headers): void {
   for (const waiter of active.waiters) {
@@ -124,31 +127,10 @@ function settle(active: Run, headers: Headers): void {
   active.waiters.clear();
 }
 
-function armNotice(active: Run): void {
-  if (active.noticing || active.boxOpen || active.noticeTimer) return;
-  active.noticeTimer = setTimeout(() => {
-    active.noticeTimer = null;
-    if (run !== active || active.boxOpen || !hasLiveWaiter(active)) return;
-    active.noticing = true;
-    active.card?.notice();
-  }, tuning().noticeDelayMs);
-}
-
-function dropNotice(active: Run): void {
-  if (hasLiveWaiter(active)) return;
-  if (active.noticeTimer) clearTimeout(active.noticeTimer);
-  active.noticeTimer = null;
-  if (!active.noticing) return;
-  active.noticing = false;
-  active.card?.hide();
-}
-
 function close(active: Run, headers: Headers = {}): void {
   endHold();
   if (active.timer) clearTimeout(active.timer);
   active.timer = null;
-  if (active.noticeTimer) clearTimeout(active.noticeTimer);
-  active.noticeTimer = null;
   active.pane?.destroy();
   active.pane = null;
   active.card?.destroy();
@@ -165,46 +147,71 @@ function armTimer(active: Run): void {
   active.timer = setTimeout(() => {
     active.timer = null;
     if (active.boxOpen || active.submitting) return;
-    if (active.pane?.element.isConnected) fail(active);
-    else close(active);
+    if (!active.pane?.element.isConnected) close(active);
+    else if (active.front) fail(active, "timeout");
+    else fallThrough(active, "timeout");
   }, tuning().runTimeoutMs);
 }
 
-function fail(active: Run, showBoxNext = true): void {
+function fail(active: Run, reason: string): void {
   const { failBackoffBaseMs, failBackoffMaxMs } = tuning();
+  noteIssue(reason);
   fails += 1;
   blockedUntil = Date.now() + Math.min(failBackoffBaseMs * 2 ** (fails - 1), failBackoffMaxMs);
-  forceBox = showBoxNext;
-  logger.warn("Check failed", { fails, backoffMs: blockedUntil - Date.now(), showBoxNext });
+  logger.warn("Check failed", { reason, fails, backoffMs: blockedUntil - Date.now() });
   close(active);
 }
 
-function onRefused(active: Run): void {
-  active.refused += 1;
-  logger.info("Pass refused", { refused: active.refused, of: MAX_REFUSALS });
+function fallThrough(active: Run, reason: string): void {
+  noteIssue(reason);
+  frontNext = true;
+  missedUri = currentUri();
+  logger.info("Background check didn't pass, showing it on the next song", { reason });
+  close(active);
+}
+
+function giveUp(active: Run, reason: string): void {
+  if (active.front) fail(active, reason);
+  else fallThrough(active, reason);
+}
+
+function restartSoon(active: Run, delayMs = BOX_RETRY_MS): void {
+  if (active.timer) return;
+  active.timer = setTimeout(() => {
+    active.timer = null;
+    if (run === active) active.pane?.restart();
+  }, delayMs);
+}
+
+function onRefused(active: Run, reason: string): void {
   active.submitting = false;
   active.card?.idle();
+  active.refused += 1;
+  if (active.boxOpen) {
+    noteIssue(reason);
+    const delayMs = BOX_RETRY_MS * Math.min(2 ** (active.refused - 1), 16);
+    logger.info("Pass refused, asking again", { refused: active.refused, delayMs });
+    restartSoon(active, delayMs);
+    return;
+  }
+  logger.info("Pass refused", { refused: active.refused, of: MAX_REFUSALS });
   if (active.refused >= MAX_REFUSALS) {
-    fail(active);
+    giveUp(active, reason);
     return;
   }
   active.pane?.restart();
-  if (!active.boxOpen) armTimer(active);
+  armTimer(active);
 }
 
-function onWidgetError(active: Run): void {
-  logger.info("Handling widget error", { always: active.always, boxOpen: active.boxOpen, retried: active.retried });
-  if (active.always) {
-    fail(active, false);
-    return;
-  }
+function onWidgetError(active: Run, reason: string): void {
+  logger.info("Handling widget error", { front: active.front, boxOpen: active.boxOpen, retried: active.retried });
   if (active.boxOpen) {
-    if (active.retried) fail(active, false);
-    active.retried = true;
+    noteIssue(reason);
+    restartSoon(active);
     return;
   }
   if (active.retried) {
-    fail(active);
+    giveUp(active, reason);
     return;
   }
   active.retried = true;
@@ -212,23 +219,16 @@ function onWidgetError(active: Run): void {
   armTimer(active);
 }
 
-function openBox(active: Run): boolean {
-  if (!active.attached || !active.card?.connected || !hasLiveWaiter(active)) return false;
-  logger.info("Showing the check card");
+function openBox(active: Run): void {
+  logger.info("Showing the check");
   active.boxOpen = true;
-  active.noticing = false;
-  active.card.show();
   active.pane?.keepVisible();
-  showPane(active);
-  if (active.noticeTimer) clearTimeout(active.noticeTimer);
-  active.noticeTimer = null;
   if (active.timer) clearTimeout(active.timer);
   active.timer = null;
-  for (const waiter of active.waiters) {
-    if (waiter.timer) clearTimeout(waiter.timer);
-    waiter.timer = null;
-  }
-  return true;
+  placePane(active);
+  if (!active.card?.connected) return;
+  active.card.show();
+  showPane(active);
 }
 
 async function submit(active: Run, token: string): Promise<void> {
@@ -240,6 +240,7 @@ async function submit(active: Run, token: string): Promise<void> {
     const session = getTk();
     if (!session) {
       logger.warn("No session for intake");
+      noteIssue("no session");
       close(active);
       return;
     }
@@ -249,7 +250,7 @@ async function submit(active: Run, token: string): Promise<void> {
     if (run !== active) return;
     if (typeof body?.v !== "string") {
       logger.warn("Intake refused", res.status);
-      onRefused(active);
+      onRefused(active, `intake ${res.status}${typeof body?.e === "string" ? ` ${body.e}` : ""}`);
       return;
     }
     storePass(body.v);
@@ -258,18 +259,20 @@ async function submit(active: Run, token: string): Promise<void> {
   } catch (error) {
     logger.warn("Intake failed", error);
     if (run !== active) return;
-    onRefused(active);
+    onRefused(active, "intake unreachable");
   }
 }
 
 function onPassed(active: Run): void {
-  const wasBackground = !active.attached;
+  const wasBackground = !active.front;
   fails = 0;
   blockedUntil = 0;
-  heldRetryAt = 0;
-  forceBox = false;
+  frontNext = false;
+  missedUri = undefined;
+  lastIssue = null;
   const pass = validPass();
   close(active, headersFor(pass));
+  Global.Event.evoke("clientcheck:passed");
   if (wasBackground && pass) {
     void Query([{ operation: "ext_version" }], headersFor(pass)).catch(() => undefined);
   }
@@ -284,34 +287,30 @@ function handle(active: Run, op: PaneOp, data: unknown): void {
       if (typeof data === "string") void submit(active, data);
       return;
     case PaneOp.Hold:
-      startHold();
-      // Already waiting on the user, even while the page is closed: nothing new to do.
       if (active.boxOpen) return;
-      if (!openBox(active)) {
-        logger.info("Interaction needed in the background, stopped until the next lyrics fetch");
-        heldRetryAt = Date.now() + tuning().heldRetryMs;
-        close(active);
+      if (!active.front) {
+        fallThrough(active, "needs a click");
+        return;
       }
-      return;
-    case PaneOp.Rendered:
-      if (active.always) openBox(active);
+      startHold();
+      openBox(active);
       return;
     case PaneOp.Error:
       logger.warn("Widget error", data);
       if (data === "load") {
-        fail(active, false);
+        fail(active, "load");
         return;
       }
-      if (!active.submitting) onWidgetError(active);
+      if (!active.submitting) onWidgetError(active, `widget ${String(data)}`);
       return;
     case PaneOp.Lapse:
       logger.warn("Widget lapsed");
-      if (!active.submitting) onWidgetError(active);
+      if (!active.submitting) onWidgetError(active, "lapse");
       return;
     case PaneOp.Unsupported:
       logger.warn("Browser unsupported by the widget");
       fails = Math.max(fails, 8);
-      fail(active, false);
+      fail(active, "unsupported");
       return;
     case PaneOp.Release:
       endHold();
@@ -348,15 +347,15 @@ function showPane(active: Run): void {
 
 // The iframe never moves into the card: it floats over the card's slot, so view changes and page rebuilds don't reload it.
 function placePane(active: Run): void {
-  if (!active.pane) return;
-  const host = active.attached ? lyricsHost() : null;
-  if (!host || active.card?.host === host) return;
+  if (!active.front && !active.waiters.size) return;
+  const host = lyricsHost();
+  if (!host || (active.card?.host === host && active.card.connected)) return;
   active.card?.destroy();
   active.card = new CheckCard(host, skip, (width) => {
     if (!active.submitting) fitPane(active, width);
   });
   if (active.boxOpen) active.card.show();
-  else if (active.noticing) active.card.notice();
+  else active.card.notice();
   fitPane(active, host.clientWidth);
   if (active.boxOpen) showPane(active);
 }
@@ -370,66 +369,67 @@ async function begin(active: Run): Promise<void> {
   if (run !== active) return;
   if (!getTk()) {
     logger.warn("No session, check not started");
+    noteIssue("no session");
     close(active);
     return;
   }
-  active.pane = new Pane({ always: active.always, compact: false }, (op, data) => handle(active, op, data));
+  active.pane = new Pane({ always: false, compact: false }, (op, data) => handle(active, op, data));
   active.pane.home(document);
   placePane(active);
+  if (active.card) fitPane(active, active.card.host.clientWidth);
   if (!active.boxOpen) armTimer(active);
 }
 
-function startRun(attached: boolean): Run {
+function startRun(front: boolean): Run {
   const active: Run = {
     pane: null,
     card: null,
-    attached,
-    always: attached && forceBox,
+    front,
     boxOpen: false,
     submitting: false,
     retried: false,
     refused: 0,
-    noticing: false,
-    noticeTimer: null,
     timer: null,
     waiters: new Set(),
     startedAt: Date.now(),
   };
   run = active;
-  logger.info("Check started", { attached, always: active.always });
+  logger.info("Check started", { front });
   void begin(active);
   return active;
 }
 
 function skip(): void {
   logger.info("Check skipped by the user");
+  noteIssue("skipped");
   blockedUntil = Date.now() + tuning().skipCooldownMs;
-  forceBox = false;
+  frontNext = false;
   if (run) close(run);
 }
 
+const showsNext = (uri: string | undefined): boolean =>
+  frontNext && !!uri?.startsWith("spotify:track:") && uri !== missedUri && !validPass() && Date.now() >= blockedUntil;
+
 export function ClientCheckRemount(): void {
-  if (!run?.pane || !run.attached) return;
-  placePane(run);
+  if (run) placePane(run);
 }
 
-export function ClientCheckYield(): void {
-  if (!run) return;
-  if (run.boxOpen && !hasLiveWaiter(run)) close(run);
-  else dropNotice(run);
+export function ClientCheckYield(uri: string | undefined): void {
+  if (run) placePane(run);
+  else if (required() && showsNext(uri)) startRun(true);
 }
 
 export function ClientCheckNudge(): void {
-  if (!required() || run) return;
+  if (!required() || run || frontNext) return;
   const now = Date.now();
-  if (now < blockedUntil || now < heldRetryAt) return;
+  if (now < blockedUntil) return;
   const pass = validPass();
   if (pass && pass.until - now > tuning().refreshBeforeMs) return;
   logger.info(pass ? "Refreshing the pass in the background" : "Checking in the background", { expiresInMs: pass ? pass.until - now : 0 });
   startRun(false);
 }
 
-export function WaitForClientCheck(isStale: () => boolean): Promise<Headers> {
+export function WaitForClientCheck(uri: string): Promise<Headers> {
   if (!required()) return Promise.resolve({});
   const pass = validPass();
   if (pass) {
@@ -440,23 +440,25 @@ export function WaitForClientCheck(isStale: () => boolean): Promise<Headers> {
     logger.info("No pass, check in backoff", { remainingMs: blockedUntil - Date.now() });
     return Promise.resolve({});
   }
+  if (!run && frontNext && !showsNext(uri)) return Promise.resolve({});
 
-  const active = run ?? startRun(true);
-  active.attached = true;
-  placePane(active);
+  const active = run ?? startRun(frontNext);
 
   return new Promise((resolve) => {
-    const waiter: Waiter = { done: resolve, isStale, timer: null };
-    if (!active.boxOpen) {
+    const waiter: Waiter = { done: resolve, timer: null };
+    if (!active.front) {
       waiter.timer = setTimeout(() => {
         active.waiters.delete(waiter);
         logger.info("Lyrics stopped waiting for the check", { afterMs: tuning().silentWaitMs });
+        if (!active.waiters.size && !active.boxOpen) {
+          active.card?.destroy();
+          active.card = null;
+        }
         resolve({});
-        dropNotice(active);
       }, tuning().silentWaitMs);
     }
     active.waiters.add(waiter);
-    armNotice(active);
+    placePane(active);
   });
 }
 
@@ -473,9 +475,19 @@ export function NoteClientCheckDenied(uri: string, sent: Headers): void {
       const { failBackoffBaseMs, failBackoffMaxMs } = tuning();
       fails += 1;
       blockedUntil = Date.now() + Math.min(failBackoffBaseMs * 2 ** (fails - 1), failBackoffMaxMs);
+      noteIssue("pass rejected");
     }
   }
-  if (!run && !validPass() && Date.now() >= blockedUntil) startRun(false);
+  denied = { uri, sent: sentPass };
+  if (!run && !frontNext && !validPass() && Date.now() >= blockedUntil) startRun(false);
+}
+
+export function ClientCheckFetchDone(uri: string): void {
+  if (denied?.uri !== uri) return;
+  const { sent } = denied;
+  denied = undefined;
+  const pass = validPass();
+  if (pass && pass.v !== sent && recheck.has(uri)) Global.Event.evoke("clientcheck:passed");
 }
 
 export function NoteClientCheckCleared(uri: string): void {
@@ -517,14 +529,14 @@ export function DescribeClientCheck(): string {
     describePass(pass, now),
   ];
   if (run) {
-    const state = run.submitting ? "submitting" : run.boxOpen ? "box shown" : run.noticing ? "notice shown" : run.attached ? "running" : "in background";
+    const state = run.submitting ? "submitting" : run.boxOpen ? "box shown" : run.front ? "on screen" : "in background";
     parts.push(`checking for ${duration(now - run.startedAt)} (${state}${run.refused ? `, refused ${run.refused}` : ""}${run.retried ? ", retried" : ""})`);
   }
   if (fails) parts.push(`${fails} failed`);
   if (blockedUntil > now) parts.push(`backoff ${duration(blockedUntil - now)}`);
-  if (heldRetryAt > now) parts.push(`held ${duration(heldRetryAt - now)}`);
   if (freshRejects) parts.push(`${freshRejects} rejected`);
-  if (forceBox) parts.push("box next");
+  if (frontNext) parts.push("on screen next");
   if (recheck.size) parts.push(`${recheck.size} recheck`);
+  if (lastIssue) parts.push(`last: ${lastIssue[0]} ${duration(now - lastIssue[1])} ago`);
   return parts.join(", ");
 }
