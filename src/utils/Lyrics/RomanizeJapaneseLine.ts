@@ -61,28 +61,104 @@ const PARTICLES: Record<string, string> = { は: "ワ", へ: "エ", を: "ヲ" }
 const known = (value: unknown) =>
   typeof value === "string" && value !== "" && value !== "*" ? value : undefined;
 
+/**
+ * Older and variant forms of kanji (樂, 會, 噓) the dictionary only knows in
+ * their standard form. One character for one, so the line keeps its length.
+ */
+const VARIANT_KANJI: Record<string, string> = {
+  樂: "楽", 會: "会", 氣: "気", 噓: "嘘", 國: "国", 學: "学", 戀: "恋", 櫻: "桜",
+  來: "来", 體: "体", 聲: "声", 實: "実", 變: "変", 廣: "広", 歸: "帰", 處: "処",
+  盡: "尽", 單: "単", 傳: "伝", 當: "当", 對: "対", 黑: "黒", 齒: "歯", 爲: "為",
+  繪: "絵", 澤: "沢", 鐵: "鉄", 驛: "駅", 觸: "触", 點: "点", 晝: "昼", 壽: "寿",
+};
+
+/**
+ * Words the dictionary doesn't have, spelled in kana so it reads them, and the
+ * words around them, right: 疾うに alone reads as 疾 (unread) + うに (sea
+ * urchin). Verbs are listed by their stem, so every form is covered.
+ */
+const RESPELLED: Record<string, string> = {
+  疾う: "とう",
+  揺蕩: "たゆた",
+  此の: "この",
+  其の: "その",
+  嘘憑き: "うそつき",
+  踠: "もが",
+  嗤: "わら",
+};
+const RESPELLED_KEYS = Object.keys(RESPELLED).sort((a, b) => b.length - a.length);
+
+/**
+ * Readings for a kanji the dictionary leaves unread on its own (鬱, 隕), used
+ * only when it does: in a word it knows, a kanji keeps that word's reading.
+ */
+const LONE_KANJI: Record<string, string> = {
+  鬱: "ウツ", 躁: "ソウ", 隕: "イン", 頸: "ケイ", 哀: "アイ", 儘: "ママ", 迷: "メイ",
+  遊: "ユウ", 違: "チガ", 圧: "アツ", 凡: "ボン", 疾: "シツ", 搏: "ハク", 蕩: "トウ",
+  剥: "ハ", 椰: "ヤ",
+};
+
+/**
+ * The line as the dictionary is given it, and for each offset in it that
+ * falls between two characters of the line, that offset in the line. Inside a
+ * respelled word there is none.
+ */
+const respell = (text: string): { spelled: string; toText: Map<number, number> } => {
+  let spelled = "";
+  const toText = new Map<number, number>();
+  let i = 0;
+  while (i < text.length) {
+    toText.set(spelled.length, i);
+    const word = RESPELLED_KEYS.find((key) => text.startsWith(key, i));
+    if (word) {
+      spelled += RESPELLED[word];
+      i += word.length;
+    } else {
+      spelled += VARIANT_KANJI[text[i]] ?? text[i];
+      i++;
+    }
+  }
+  toText.set(spelled.length, text.length);
+  return { spelled, toText };
+};
+
+const readingOf = (t: any): string => {
+  const surface: string = t.surface_form;
+  const reading = known(t.reading);
+  if (t.pos === "助詞" && PARTICLES[surface]) return PARTICLES[surface];
+  if (!hasJapanese(surface)) return surface;
+  if (reading) return toKatakana(reading);
+  if ([...surface].every(isKanaChar)) return toKatakana(surface);
+  const chars = [...surface];
+  if (chars.every((c) => isKanaChar(c) || LONE_KANJI[c])) {
+    return chars.map((c) => LONE_KANJI[c] ?? toKatakana(c)).join("");
+  }
+  return surface;
+};
+
 const tokenize = async (text: string): Promise<Token[]> => {
-  const raw: any[] = await KuromojiAnalyzer.parse(text);
-  const tokens = raw.map((t): Token => {
-    const surface: string = t.surface_form;
-    const reading = known(t.reading);
-    return {
-      surface,
-      reading:
-        t.pos === "助詞" && PARTICLES[surface]
-          ? PARTICLES[surface]
-          : !hasJapanese(surface)
-            ? surface
-            : reading
-              ? toKatakana(reading)
-              : [...surface].every(isKanaChar)
-                ? toKatakana(surface)
-                : surface,
-      pos: t.pos,
-      posDetail: t.pos_detail_1,
-      start: 0,
-    };
-  });
+  const { spelled, toText } = respell(text);
+  const raw: any[] = await KuromojiAnalyzer.parse(spelled);
+  // Back onto the line as written. A token that ends inside a respelled word
+  // takes the next one in, so every token is a piece of the line.
+  const tokens: Token[] = [];
+  let offset = 0;
+  let pending: Token | undefined;
+  let pendingFrom = 0;
+  for (const t of raw) {
+    const reading = readingOf(t);
+    if (!pending) {
+      pending = { surface: "", reading: "", pos: t.pos, posDetail: t.pos_detail_1, start: 0 };
+      pendingFrom = offset;
+    }
+    pending.reading += reading;
+    offset += t.surface_form.length;
+    const end = toText.get(offset);
+    if (end === undefined) continue;
+    pending.surface = text.slice(toText.get(pendingFrom), end);
+    tokens.push(pending);
+    pending = undefined;
+  }
 
   // A verb or adjective ending in っ takes the next token in (言っ|て → itte).
   for (let i = 0; i + 1 < tokens.length; i++) {

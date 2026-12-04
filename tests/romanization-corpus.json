@@ -422,6 +422,24 @@
 			"lang": "ja",
 			"syllables": ["Don't ", "stop ", "止", "ま", "ら", "な", "い"],
 			"expected": ["Don't ", "stop ", "to", "ma", "ra", "na", "i"]
+		},
+		{
+			"id": "ja-respelled-word",
+			"lang": "ja",
+			"syllables": ["残", "機", "は", "疾", "う", "に", "な", "い"],
+			"expected": ["Zan", "ki ", "wa ", "to", "u", "ni ", "na", "i"]
+		},
+		{
+			"id": "ja-variant-kanji",
+			"lang": "ja",
+			"syllables": ["き", "っ", "と", "樂", "し", "い", "の"],
+			"expected": ["Ki", "t", "to ", "tano", "shi", "i ", "no"]
+		},
+		{
+			"id": "ja-lone-kanji",
+			"lang": "ja",
+			"syllables": ["鬱", "と", "か", "躁", "と", "か"],
+			"expected": ["Utsu ", "to", "ka ", "sou ", "to", "ka"]
 		}
 	]
 }

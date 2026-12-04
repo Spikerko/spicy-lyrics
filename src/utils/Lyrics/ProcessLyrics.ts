@@ -482,9 +482,11 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // off nothing else changed, so the spelling is still "written4".
 // "written6": lines in Latin letters only lose the romaji a file gives them,
 // so lyrics cached as "written5" are redone.
+// "written7" ("written4b" with tidyRunTogetherRomaji off): kanji the
+// dictionary leaves unread get a reading, so cached lyrics are redone.
 const japaneseRomajiSpelling = () => {
   if (!isExperimentEnabled("romajiAsWritten")) return "said";
-  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written6" : "written4";
+  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written7" : "written4b";
 };
 
 // Share of a song's lines with run-together romaji above which the song is
