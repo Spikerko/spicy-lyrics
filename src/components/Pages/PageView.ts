@@ -1154,7 +1154,11 @@ onExperimentChange((experiment) => {
   ApplyExperimentClasses(PageContainer);
   if (experiment.id === "groupedViewControls") AppendViewControls(true);
   // Romaji is made when the lyrics are fetched, and Load Stats with the credits, so rebuild them.
-  if (experiment.id === "romajiAsWritten" || experiment.id === "loadStats") {
+  if (
+    experiment.id === "romajiAsWritten" ||
+    experiment.id === "tidyRunTogetherRomaji" ||
+    experiment.id === "loadStats"
+  ) {
     rebuildLyrics();
   }
 });

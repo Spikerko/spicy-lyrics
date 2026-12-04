@@ -476,7 +476,192 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // "written2" with a gap after the hyphen are redone.
 // "written4": clause linkers stand apart (itai kara), Latin words keep their
 // apostrophe (I'm), and a one-kanji noun stays on the noun after it.
-const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written4" : "said");
+// "written5": romaji a lyrics file supplies with its words run together gets
+// gaps, capitals and punctuation (tidyRunTogetherRomaji). With that experiment
+// off nothing else changed, so the spelling is still "written4".
+const japaneseRomajiSpelling = () => {
+  if (!isExperimentEnabled("romajiAsWritten")) return "said";
+  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written5" : "written4";
+};
+
+// Share of a song's lines with run-together romaji above which the song is
+// taken to be written that way throughout. Files that space their romaji have
+// a few such lines at most (a one-word line); files that don't have most.
+const RUN_TOGETHER_SHARE = 0.25;
+
+const romajiOf = (syllable: any): string =>
+  hasTransliteration(syllable) ? syllable.TransliteratedText : (syllable.Text ?? "");
+
+// A line whose Japanese the lyrics file romanizes in full; a Latin word left
+// without romaji doesn't count against it. A Line or Static line is one entry.
+const isSuppliedJapaneseLine = (unit: RomanizeUnit): boolean => {
+  const japanese = unit.syllables.filter((s) => ItemJapaneseTest.test(s.Text ?? ""));
+  return japanese.length > 0 && japanese.every(hasTransliteration);
+};
+
+// Long enough that run-together romaji says something about the file: a line
+// shorter than this is often a single word.
+const countsTowardsRunTogether = (unit: RomanizeUnit): boolean =>
+  unit.whole
+    ? [...(unit.syllables[0].Text ?? "")].filter((c) => ItemJapaneseTest.test(c)).length >= 4
+    : unit.syllables.length >= 3;
+
+const romajiHasGaps = (syllables: any[]): boolean =>
+  syllables.some(
+    (s, i) =>
+      (i < syllables.length - 1 && (s.TransliteratedIsPartOfWord ?? s.IsPartOfWord) === false) ||
+      /\S\s+\S/.test(romajiOf(s).trim())
+  );
+
+/**
+ * The Japanese lines whose romaji the lyrics file supplies, when the file runs
+ * its romaji together (kimigairunara) on enough of them. Every supplied line
+ * of the song is returned, spaced or not: a file written this way often spaces
+ * a line only in part ("Ienaikoto mo zenbu").
+ */
+const runTogetherLines = (units: RomanizeUnit[]): RomanizeUnit[] => {
+  const supplied = units.filter(isSuppliedJapaneseLine);
+  const counted = supplied.filter(countsTowardsRunTogether);
+  if (counted.length === 0) return [];
+  const runTogether = counted.filter((unit) => !romajiHasGaps(unit.syllables)).length;
+  return runTogether / counted.length >= RUN_TOGETHER_SHARE ? supplied : [];
+};
+
+const IsLetter = /[\p{L}\p{N}]/u;
+// Punctuation carried over from our romaji. Apostrophes and hyphens are part
+// of how a word is spelled, so the file's spelling decides those.
+const CarriedPunctuation = /[,.!?"~…:;()]/;
+const HasPunctuation = /[^\p{L}\p{N}\s]/u;
+
+/**
+ * Lays our romaji's gaps and punctuation over the file's romaji of the same
+ * text, keeping the file's letters. The two are lined up letter by letter
+ * (they spell some words differently: wo and o, ou and oo), and a gap or a
+ * comma goes in where the letters on at least one side of it agree. Where the
+ * file already has punctuation it stays as it is.
+ *
+ *   gaii + "ga ii" → ga ii
+ *   kimiwazuruizurui + "kimi wa zurui, zurui" → kimi wa zurui, zurui
+ */
+const carryLayout = (theirs: string, ours: string): string => {
+  const oLetters: string[] = [];
+  const oBefore: string[] = [];
+  let separator = "";
+  for (const c of ours) {
+    if (IsLetter.test(c)) {
+      oLetters.push(c.toLowerCase());
+      oBefore.push(separator);
+      separator = "";
+    } else if (/\s/.test(c)) {
+      if (!separator.endsWith(" ")) separator += " ";
+    } else if (CarriedPunctuation.test(c)) {
+      separator += c;
+    }
+  }
+  const oAfter = separator.trim();
+
+  const chars = [...theirs];
+  const tAt: number[] = [];
+  chars.forEach((c, k) => {
+    if (IsLetter.test(c)) tAt.push(k);
+  });
+  const tLetters = tAt.map((k) => chars[k].toLowerCase());
+  const n = tLetters.length;
+  const m = oLetters.length;
+  if (n === 0 || m === 0) return theirs;
+
+  // Edit distance, then back from the end to pair the letters up.
+  const cost: number[][] = Array.from({ length: n + 1 }, (_, i) =>
+    Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
+  );
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      cost[i][j] = Math.min(
+        cost[i - 1][j - 1] + (tLetters[i - 1] === oLetters[j - 1] ? 0 : 1),
+        cost[i - 1][j] + 1,
+        cost[i][j - 1] + 1
+      );
+    }
+  }
+  const pairedWith: number[] = Array.from({ length: m }, () => -1);
+  for (let i = n, j = m; i > 0 && j > 0; ) {
+    if (cost[i][j] === cost[i - 1][j - 1] + (tLetters[i - 1] === oLetters[j - 1] ? 0 : 1)) {
+      pairedWith[j - 1] = i - 1;
+      i--;
+      j--;
+    } else if (cost[i][j] === cost[i - 1][j] + 1) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+
+  // What goes in front of each of the file's letters, where it changes.
+  const replaceBefore = new Map<number, string>();
+  oBefore.forEach((sep, j) => {
+    const i = pairedWith[j];
+    if (sep === "" || i < 0) return;
+    const agrees =
+      tLetters[i] === oLetters[j] || (i > 0 && j > 0 && tLetters[i - 1] === oLetters[j - 1]);
+    if (!agrees) return;
+    const from = i === 0 ? 0 : tAt[i - 1] + 1;
+    const existing = chars.slice(from, tAt[i]).join("");
+    if (HasPunctuation.test(existing)) return;
+    if (i === 0) {
+      const lead = sep.trim();
+      if (lead !== "") replaceBefore.set(i, existing + lead);
+    } else if (sep.trim() !== "") {
+      replaceBefore.set(i, sep);
+    } else if (!/\s/.test(existing)) {
+      replaceBefore.set(i, " ");
+    }
+  });
+
+  let result = "";
+  let from = 0;
+  tAt.forEach((k, i) => {
+    const replacement = replaceBefore.get(i);
+    result += replacement !== undefined ? replacement : chars.slice(from, k).join("");
+    result += chars[k];
+    from = k + 1;
+  });
+  const tail = chars.slice(from).join("");
+  if (oAfter !== "" && !HasPunctuation.test(tail)) result += oAfter + tail;
+  else result += tail;
+  return result;
+};
+
+/**
+ * Gives a line of supplied, run-together romaji the gaps, punctuation and
+ * capitals of our own romaji, keeping the file's spelling. Gaps go where our
+ * reading of the Japanese ends a word, on top of any the file has: between
+ * syllables, and inside a syllable (or a Line or Static line) that holds more
+ * than one word.
+ */
+const tidyRunTogetherLine = async (unit: RomanizeUnit): Promise<boolean> => {
+  const { syllables } = unit;
+  const ours = await RomanizeJapaneseLine(
+    syllables.map((s) => ({ Text: s.Text ?? "", IsPartOfWord: s.IsPartOfWord }))
+  );
+  const before = syllables.map((s) => `${s.TransliteratedText}|${s.TransliteratedIsPartOfWord}`);
+  const supplied = syllables.map(hasTransliteration);
+  const texts = syllables.map((s, i) =>
+    supplied[i] ? carryLayout(s.TransliteratedText, ours[i].text) : (s.Text ?? "")
+  );
+  capitalizeSentences(texts, syllables.map((s) => s.Text ?? ""));
+  syllables.forEach((s, i) => {
+    // A syllable the file left alone is romanized (or not) like any other.
+    if (supplied[i]) s.TransliteratedText = texts[i];
+    if (
+      i < syllables.length - 1 &&
+      ours[i].gapAfter &&
+      (s.TransliteratedIsPartOfWord ?? s.IsPartOfWord) !== false
+    ) {
+      s.TransliteratedIsPartOfWord = false;
+    }
+  });
+  return syllables.some((s, i) => `${s.TransliteratedText}|${s.TransliteratedIsPartOfWord}` !== before[i]);
+};
 
 /**
  * Whether lyrics (from the cache, say) carry the Japanese spelling currently
@@ -509,22 +694,45 @@ export const ProcessLyrics = async (lyrics: any): Promise<boolean> => {
 
   const presentScripts = detectPresentScripts(scriptText, language, languageISO2);
 
+  const writtenRomaji = isExperimentEnabled("romajiAsWritten");
+  const japanese = presentScripts.includes("Japanese");
   // Which Japanese spelling the lyrics carry, so cached lyrics made with the
   // other one are romanized again (see JapaneseRomajiIsCurrent). Set even when
   // the file supplies all the romaji, or those lyrics would never match.
-  if (presentScripts.includes("Japanese")) lyrics.JapaneseRomaji = japaneseRomajiSpelling();
+  if (japanese) lyrics.JapaneseRomaji = japaneseRomajiSpelling();
+  // Picked before our own romaji fills any gaps in the file's.
+  const runTogether =
+    japanese && writtenRomaji && isExperimentEnabled("tidyRunTogetherRomaji")
+      ? runTogetherLines(units)
+      : [];
 
-  // Skip the work (incl. loading packages) when there are no romanizable scripts
-  // or every entry already has a transliteration.
   let appliedRomanization = false;
   let complete = true;
-  if (
+  const needsRomanizing =
     presentScripts.length > 0 &&
-    units.some((unit) => unit.syllables.some((s) => !hasTransliteration(s)))
-  ) {
-    const packages = await loadPackagesForScripts(presentScripts);
+    units.some((unit) => unit.syllables.some((s) => !hasTransliteration(s)));
+  // The file's own romaji reads fine as it is, so tidying never waits for the
+  // dictionary: without it the lyrics show as supplied, aren't cached, and are
+  // tidied on a later fetch.
+  const packages = needsRomanizing ? await loadPackagesForScripts(presentScripts) : {};
+  if (runTogether.length > 0) {
+    if (KuromojiAnalyzer.isReady()) {
+      for (const unit of runTogether) {
+        try {
+          if (await tidyRunTogetherLine(unit)) appliedRomanization = true;
+        } catch (error) {
+          romanizationLogger.warn("Supplied romaji couldn't be tidied", error);
+        }
+      }
+    } else {
+      complete = false;
+    }
+  }
+
+  // Skip the work when there are no romanizable scripts or every entry already
+  // has a transliteration.
+  if (needsRomanizing) {
     const ukrainian = UkrainianTextTest.test(scriptText);
-    const writtenRomaji = isExperimentEnabled("romajiAsWritten");
     for (const unit of units) {
       if (unit.syllables.every(hasTransliteration)) continue;
       try {
