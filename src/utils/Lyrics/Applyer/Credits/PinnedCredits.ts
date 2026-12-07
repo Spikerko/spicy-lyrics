@@ -13,11 +13,10 @@ import { ClaimSwitchClearance } from "../../../ViewSwitchClearance.ts";
  * (inside it, the bottom fade would mask it too) and takes its padding and font size from
  * the lyrics, so the rows line up with the lines and size exactly as they would in place.
  *
- * With the "pinnedCreditsRise" experiment, the layer is not held at the bottom for good: a spacer
- * as tall as the rows is left at the end of the scrolling credits, and once scrolling down carries
- * it above where the rows rest, the layer is lifted by the same distance, as a scroll-driven
- * animation (PinnedCredits.css). Past the last line the rows then follow the lyrics up, ending where
- * they would be unpinned.
+ * The layer is not held at the bottom for good: a spacer as tall as the rows is left at the end of
+ * the scrolling credits, and once scrolling down carries it above where the rows rest, the layer is
+ * lifted by the same distance, as a scroll-driven animation (PinnedCredits.css). Past the last line
+ * the rows then follow the lyrics up, ending where they would be unpinned.
  *
  * The docked popup has no room for a block under its lyrics, so there the source and
  * community rows go into the timeline instead: one line between the elapsed and total
@@ -36,7 +35,7 @@ let observer: ResizeObserver | null = null;
 let timelineObserver: MutationObserver | null = null;
 // Scrolls the timeline line when it doesn't fit.
 let scroller: TextScroller | null = null;
-// Pinned Credits Rise with the Scroll: an empty block at the end of the scrolling credits, as tall
+// Rising credits: an empty block at the end of the scrolling credits, as tall
 // as the pinned rows, marks where they would sit unpinned. Once the scroll carries it above the
 // rows' resting place, the layer rides up with it.
 let spacer: HTMLElement | null = null;
@@ -306,25 +305,23 @@ function place(): void {
   observer.observe(layer);
   observer.observe(content);
   observer.observe(scroll);
-  if (isExperimentEnabled("pinnedCreditsRise")) {
-    spacer = doc.createElement("div");
-    spacer.classList.add("PinnedCreditsSpacer");
-    spacer.setAttribute("aria-hidden", "true");
-    home.append(spacer);
-    scrollSource = scroll.closest<HTMLElement>(".simplebar-content-wrapper") ?? content;
-    scrollSource.addEventListener("scroll", updateRise, { passive: true });
-    layer.classList.add("Rising");
-    // The credits in the scroll dim until every line has been sung, and the rows follow suit.
-    const syncDim = () =>
-      layer?.classList.toggle(
-        "UntilSung",
-        !content.classList.contains("LinesAllSung") && scroll.dataset.lyricsType !== "Static"
-      );
-    dimObserver = new view.MutationObserver(syncDim);
-    dimObserver.observe(content, { attributes: true, attributeFilter: ["class"] });
-    dimObserver.observe(scroll, { attributes: true, attributeFilter: ["data-lyrics-type"] });
-    syncDim();
-  }
+  spacer = doc.createElement("div");
+  spacer.classList.add("PinnedCreditsSpacer");
+  spacer.setAttribute("aria-hidden", "true");
+  home.append(spacer);
+  scrollSource = scroll.closest<HTMLElement>(".simplebar-content-wrapper") ?? content;
+  scrollSource.addEventListener("scroll", updateRise, { passive: true });
+  layer.classList.add("Rising");
+  // The credits in the scroll dim until every line has been sung, and the rows follow suit.
+  const syncDim = () =>
+    layer?.classList.toggle(
+      "UntilSung",
+      !content.classList.contains("LinesAllSung") && scroll.dataset.lyricsType !== "Static"
+    );
+  dimObserver = new view.MutationObserver(syncDim);
+  dimObserver.observe(content, { attributes: true, attributeFilter: ["class"] });
+  dimObserver.observe(scroll, { attributes: true, attributeFilter: ["data-lyrics-type"] });
+  syncDim();
   syncLayout();
 }
 
@@ -350,9 +347,5 @@ $pinnedCredits.listen(() => {
 });
 
 $experiment("popupDock").listen(() => {
-  if (home?.isConnected) queueMicrotask(place);
-});
-
-$experiment("pinnedCreditsRise").listen(() => {
   if (home?.isConnected) queueMicrotask(place);
 });
