@@ -483,7 +483,10 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // so lyrics cached as "written5" are redone.
 // "written7": kanji the dictionary leaves unread get a reading, so cached
 // lyrics are redone.
-const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written7" : "said");
+// "written8": romaji a lyrics file spaces only in part (doudemoiiyouna
+// yorudakedo) gets the same gaps, capitals and punctuation, so cached lyrics
+// are redone.
+const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written8" : "said");
 
 // Share of a song's lines with run-together romaji above which the song is
 // taken to be written that way throughout. Files that space their romaji have
@@ -514,17 +517,43 @@ const romajiHasGaps = (syllables: any[]): boolean =>
       /\S\s+\S/.test(romajiOf(s).trim())
   );
 
+// A romaji word this long (in letters) is several words written together
+// (kiramekitokimimo). Spaced romaji has few words anywhere near it.
+const GLUED_ROMAJI_WORD = 12;
+
+// The longest word of a line's romaji, reading gaps as the line shows them.
+const longestRomajiWord = (syllables: any[]): number => {
+  let longest = 0;
+  let current = 0;
+  syllables.forEach((s, i) => {
+    for (const c of romajiOf(s)) {
+      if (/\s/.test(c)) current = 0;
+      else if (IsLetter.test(c)) longest = Math.max(longest, ++current);
+      else current = 0;
+    }
+    if (i < syllables.length - 1 && (s.TransliteratedIsPartOfWord ?? s.IsPartOfWord) === false) {
+      current = 0;
+    }
+  });
+  return longest;
+};
+
+// Romaji with words written together somewhere in the line, whether it has no
+// gaps at all (kimigairunara) or only some ("Ienaikoto mo zenbu").
+const romajiIsRunTogether = (syllables: any[]): boolean =>
+  !romajiHasGaps(syllables) || longestRomajiWord(syllables) >= GLUED_ROMAJI_WORD;
+
 /**
  * The Japanese lines whose romaji the lyrics file supplies, when the file runs
- * its romaji together (kimigairunara) on enough of them. Every supplied line
- * of the song is returned, spaced or not: a file written this way often spaces
- * a line only in part ("Ienaikoto mo zenbu").
+ * its romaji together (kimigairunara, or doudemoiiyouna yorudakedo) on enough
+ * of them. Every supplied line of the song is returned, spaced or not: a file
+ * written this way often spaces a line only in part ("Ienaikoto mo zenbu").
  */
 const runTogetherLines = (units: RomanizeUnit[]): RomanizeUnit[] => {
   const supplied = units.filter(isSuppliedJapaneseLine);
   const counted = supplied.filter(countsTowardsRunTogether);
   if (counted.length === 0) return [];
-  const runTogether = counted.filter((unit) => !romajiHasGaps(unit.syllables)).length;
+  const runTogether = counted.filter((unit) => romajiIsRunTogether(unit.syllables)).length;
   return runTogether / counted.length >= RUN_TOGETHER_SHARE ? supplied : [];
 };
 
