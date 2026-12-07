@@ -214,14 +214,6 @@ export const EXPERIMENTS = [
     default: true,
   },
   {
-    id: "tidyRunTogetherRomaji",
-    category: "lyrics",
-    label: "Tidy Run-Together Romaji",
-    description:
-      "When a Japanese lyrics file brings its own romaji with the words run together (kimigairunara), the romanization row gets gaps between words, a capital at the start of each line and sentence, and the line's punctuation, with the file's spelling kept as written. Needs Romaji as Written. Disable to show the file's romaji exactly as supplied.",
-    default: true,
-  },
-  {
     id: "animatedUnderRows",
     category: "lyrics",
     label: "Animated Romanization and Translation",

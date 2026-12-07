@@ -478,16 +478,12 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // "written4": clause linkers stand apart (itai kara), Latin words keep their
 // apostrophe (I'm), and a one-kanji noun stays on the noun after it.
 // "written5": romaji a lyrics file supplies with its words run together gets
-// gaps, capitals and punctuation (tidyRunTogetherRomaji). With that experiment
-// off nothing else changed, so the spelling is still "written4".
+// gaps, capitals and punctuation.
 // "written6": lines in Latin letters only lose the romaji a file gives them,
 // so lyrics cached as "written5" are redone.
-// "written7" ("written4b" with tidyRunTogetherRomaji off): kanji the
-// dictionary leaves unread get a reading, so cached lyrics are redone.
-const japaneseRomajiSpelling = () => {
-  if (!isExperimentEnabled("romajiAsWritten")) return "said";
-  return isExperimentEnabled("tidyRunTogetherRomaji") ? "written7" : "written4b";
-};
+// "written7": kanji the dictionary leaves unread get a reading, so cached
+// lyrics are redone.
+const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written7" : "said");
 
 // Share of a song's lines with run-together romaji above which the song is
 // taken to be written that way throughout. Files that space their romaji have
@@ -719,10 +715,7 @@ export const ProcessLyrics = async (lyrics: any): Promise<boolean> => {
   // the file supplies all the romaji, or those lyrics would never match.
   if (japanese) lyrics.JapaneseRomaji = japaneseRomajiSpelling();
   // Picked before our own romaji fills any gaps in the file's.
-  const runTogether =
-    japanese && writtenRomaji && isExperimentEnabled("tidyRunTogetherRomaji")
-      ? runTogetherLines(units)
-      : [];
+  const runTogether = japanese && writtenRomaji ? runTogetherLines(units) : [];
 
   let appliedRomanization = false;
   let complete = true;
