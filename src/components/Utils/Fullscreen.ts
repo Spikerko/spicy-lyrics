@@ -68,7 +68,7 @@ let mediaBoxHover = false;
 let lastPageMouseMove: number | undefined;
 
 // The pointer is marked idle (CursorIdle on the page) once it has rested outside the controls for
-// this long; the hideIdleCursor experiment hides it in CSS. Any movement brings it straight back.
+// this long, and CSS hides it. Any movement brings it straight back.
 const CURSOR_IDLE_DELAY = 2000;
 let cursorIdleTimer: ReturnType<typeof setTimeout> | undefined;
 

@@ -2316,9 +2316,9 @@
   opacity: 1;
 }
 
-/* Idle pointer in Cinema View (experiment hideIdleCursor). Fullscreen.ts sets CursorIdle once the
-   pointer has rested outside the controls for a moment and clears it on the next move. */
-#SpicyLyricsPage.Exp_HideIdleCursor.Fullscreen.CursorIdle,
-#SpicyLyricsPage.Exp_HideIdleCursor.Fullscreen.CursorIdle * {
+/* Idle pointer in Cinema View. Fullscreen.ts sets CursorIdle once the pointer has rested outside
+   the controls for a moment and clears it on the next move. */
+#SpicyLyricsPage.Fullscreen.CursorIdle,
+#SpicyLyricsPage.Fullscreen.CursorIdle * {
   cursor: none !important;
 }
