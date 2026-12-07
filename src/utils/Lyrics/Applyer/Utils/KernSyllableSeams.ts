@@ -7,6 +7,7 @@
 // lyrics size.
 
 const REFERENCE_PX = 100;
+const MAX_KERN = 0.3;
 const widths = new Map<string, number>();
 let context: CanvasRenderingContext2D | null = null;
 
@@ -81,7 +82,10 @@ export const KernSyllableSeams = (root: HTMLElement) => {
       const font = fontOf(before);
       if (font !== fontOf(after)) continue;
       const kern = (measure(font, a + b) - measure(font, a) - measure(font, b)) / REFERENCE_PX;
-      if (Number.isFinite(kern) && Math.abs(kern) > 0.001) {
+      // Real kerning is a fraction of an em. Anything larger means the joined text
+      // shaped differently from its parts (a font fallback splitting a syllable
+      // into loose letters, say), and the difference isn't a kern to copy.
+      if (Number.isFinite(kern) && Math.abs(kern) > 0.001 && Math.abs(kern) <= MAX_KERN) {
         before.style.marginInlineEnd = `${kern.toFixed(4)}em`;
       }
     }
