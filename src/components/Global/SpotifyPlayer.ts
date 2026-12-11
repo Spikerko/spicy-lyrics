@@ -122,6 +122,76 @@ const GetContentType = (): string => {
 /** What GetCover/GetCoverFrom return when the item has no cover of that size. */
 export const COVER_PLACEHOLDER_URL = "https://images.spikerko.org/SongPlaceholderFull.png";
 
+/*
+ * A seek followed at once by a pause can leave Spotify's audio engine behind the position the player
+ * reports: on resume the sound starts from slightly earlier, while the reported position (and so the
+ * progress bar and the lyrics, which follow it) carries on from the seek target. Nothing corrects it
+ * until the next seek. So when a pause lands just after one of our seeks, the seek is sent again once
+ * the pause has settled. While paused it makes no sound, and the engine resumes from the right place.
+ */
+const SEEK_PAUSE_WINDOW_MS = 1500;
+const RESEEK_DELAY_MS = 250;
+let lastSeek: { position: number; from: number; at: number; uri: string | undefined } | null = null;
+let reseekTimer: ReturnType<typeof setTimeout> | undefined;
+// True only while one of our own seeks is being sent.
+let sendingOwnSeek = false;
+let seekWatchInstalled = false;
+
+/*
+ * A seek from anywhere else (Spotify's own controls, its keyboard shortcuts, another extension)
+ * replaces ours, and the repair must not send ours again over it. They all go through the player's
+ * seek methods, and the player sends no event for a seek, so those methods are wrapped once to
+ * see them.
+ */
+function WatchOtherSeeks(player: any) {
+  if (seekWatchInstalled || !player) return;
+  seekWatchInstalled = true;
+  for (const name of ["seekTo", "seekBy", "seekForward", "seekBackward"]) {
+    const original = player[name];
+    if (typeof original !== "function") continue;
+    player[name] = function (this: unknown, ...args: unknown[]) {
+      if (!sendingOwnSeek) {
+        lastSeek = null;
+        clearTimeout(reseekTimer);
+      }
+      return original.apply(this, args);
+    };
+  }
+}
+
+function SendOwnSeek(position: number) {
+  const player = (Spicetify?.Player as any)?.origin;
+  WatchOtherSeeks(player);
+  sendingOwnSeek = true;
+  try {
+    player?.seekTo(position);
+  } finally {
+    sendingOwnSeek = false;
+  }
+}
+
+Global.Event.listen("playback:playpause", (e: { data?: { isPaused?: boolean } }) => {
+  clearTimeout(reseekTimer);
+  const seek = lastSeek;
+  if (!e?.data?.isPaused || !seek) return;
+  const pausedAfter = Date.now() - seek.at;
+  if (pausedAfter > SEEK_PAUSE_WINDOW_MS) return;
+  reseekTimer = setTimeout(() => {
+    const player = Spicetify?.Player as any;
+    // Played again, another seek since, or a different song: nothing to repair.
+    if (player?.isPlaying?.() || lastSeek !== seek || player?.data?.item?.uri !== seek.uri) return;
+    // Where the pause left it, if that's after the seek target by no more than the time between
+    // them. If the player has gone back to where it was before the seek, which is the case being
+    // fixed, the target is what was meant. Any other seek since would have cleared lastSeek
+    // (WatchOtherSeeks); anywhere else, it stays where it is.
+    const reported = Number(player?.getProgress?.());
+    if (!Number.isFinite(reported)) return;
+    const near = (start: number) => reported >= start - 50 && reported <= start + pausedAfter + 300;
+    if (near(seek.position)) SendOwnSeek(reported);
+    else if (Number.isFinite(seek.from) && near(seek.from)) SendOwnSeek(seek.position);
+  }, RESEEK_DELAY_MS);
+});
+
 export type CoverSizes = "standard" | "small" | "large" | "xlarge";
 export type Artist = {
   type: "artist";
@@ -146,7 +216,10 @@ export const SpotifyPlayer = {
     return 0;
   },
   Seek: (position: number): void => {
-    (Spicetify?.Player as any)?.origin?.seekTo(position);
+    const from = Number((Spicetify?.Player as any)?.getProgress?.());
+    SendOwnSeek(position);
+    // After the send: the wrapper clears lastSeek for any seek it doesn't know is ours.
+    lastSeek = { position, from, at: Date.now(), uri: Spicetify?.Player?.data?.item?.uri };
   },
   GetCover: (size: CoverSizes): string | undefined => {
     const item = Spicetify?.Player?.data?.item;

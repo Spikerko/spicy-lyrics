@@ -6,6 +6,7 @@ import { Lyrics } from "./Animator/Main.ts";
 import { PageContainer } from "../../components/Pages/PageView.ts";
 import { Maid } from "../../modules/Maid.ts";
 import { onAnimationFrame } from "../AnimationFrameLoop.ts";
+import { ReleaseWrapWatch } from "./Applyer/Utils/WrapWatch.ts";
 
 export const ScrollingIntervalTime = Infinity;
 
@@ -167,6 +168,7 @@ export function SetWordArrayInCurentLine_LINE_SYNCED() {
 }
 
 export function ClearLyricsContentArrays() {
+  ReleaseWrapWatch();
   LyricsObject.Types.Syllable.Lines = [];
   LyricsObject.Types.Line.Lines = [];
   LyricsObject.Types.Static.Lines = [];

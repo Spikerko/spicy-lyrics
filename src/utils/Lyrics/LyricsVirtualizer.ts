@@ -1675,9 +1675,9 @@ class LyricsVirtualizer {
       this._smoothScrollToIndex(index, align, padding);
       return;
     }
-    // Bloom follows lines with the ripple, in place of either
-    // kind of smooth scroll. The list itself moves instantly; the rows animate.
-    this._cascadeChain = !instant && this._refreshed;
+    // Bloom follows lines with the ripple: the list itself moves instantly and the
+    // rows animate. With Smooth Scrolling on, Bloom glides the whole list instead.
+    this._cascadeChain = !instant && this._refreshed && !$smoothScrolling.get();
     if (this._cascadeChain) {
       this._stopSmoothScroll();
       this._setConverging(true);

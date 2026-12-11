@@ -492,6 +492,39 @@
   justify-content: flex-end;
 }
 
+/* A held syllable with hyphens or spaces in it (Emphasize.ts): its letters sit in chunks that
+   end at each one. It wraps between chunks only when it's wider than the line, so a run like
+   "ooh-ooh-ooh-…" breaks after a hyphen instead of running off the edge. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letterGroup.Chunked {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.OppositeAligned .letterGroup.Chunked {
+  justify-content: flex-end;
+}
+
+/* Once it has wrapped (WrapWatch.ts sets .Wrapped) it's as wide as the line, so its idle scale
+   would pull its rows in from the edge the line is aligned to. It scales from that edge instead,
+   over the joined-word origins. One that fits keeps those, so it stays against its neighbours. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letterGroup.Chunked.Wrapped {
+  transform-origin: left center !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.OppositeAligned .letterGroup.Chunked.Wrapped {
+  transform-origin: right center !important;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letterChunk {
+  display: inline-flex;
+}
+
+/* The same for a syllable sung too fast to split: it would inherit the group's nowrap and
+   couldn't break even at its own hyphens. It only wraps when it alone is wider than the line. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .word-group .word {
+  white-space: normal;
+}
+
 #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .word,
 #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Sung .letter {
   --gradient-position: 100% !important;

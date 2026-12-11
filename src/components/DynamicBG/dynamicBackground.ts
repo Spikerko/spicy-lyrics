@@ -478,17 +478,18 @@ async function fetchCoverBlob(url: string): Promise<Blob | null> {
  * full-size image isn't in within COVER_PREVIEW_AFTER_MS, the small cover (a
  * few KB, and usually cached already by the playbar) goes in first and the
  * full one crossfades over it once it arrives. `onLoaded` runs after each load
- * that went through, so the caller can start the instance.
+ * that went through, so the caller can start the instance; `final` is false for
+ * the preview, which says nothing about whether the full cover will load.
  */
 async function loadCoverProgressively(
   kawarp: Kawarp,
   source: KawarpSource,
   previewUrl: string | null,
   isStale: () => boolean,
-  onLoaded: () => void
+  onLoaded: (final: boolean) => void
 ): Promise<void> {
   if (source.kind !== "url") {
-    if (await queueKawarpLoad(kawarp, source, isStale)) onLoaded();
+    if (await queueKawarpLoad(kawarp, source, isStale)) onLoaded(true);
     return;
   }
 
@@ -500,12 +501,17 @@ async function loadCoverProgressively(
   ]);
 
   if (early === timedOut && previewUrl && previewUrl !== source.value) {
-    if (await queueKawarpLoad(kawarp, { kind: "url", value: previewUrl }, isStale)) onLoaded();
+    // A failed preview must not stop the full-size cover from going in.
+    try {
+      if (await queueKawarpLoad(kawarp, { kind: "url", value: previewUrl }, isStale)) onLoaded(false);
+    } catch (err) {
+      dynamicBgLogger.debug("Cover preview failed to load; waiting on the full cover", err);
+    }
   }
 
   const blob = early === timedOut ? await full : early;
   const finalSource: KawarpSource = blob ? { kind: "blob", value: blob } : source;
-  if (await queueKawarpLoad(kawarp, finalSource, isStale)) onLoaded();
+  if (await queueKawarpLoad(kawarp, finalSource, isStale)) onLoaded(true);
 }
 
 const kawarpLoadChains = new WeakMap<Kawarp, Promise<unknown>>();
@@ -558,7 +564,7 @@ export default async function ApplyDynamicBackground(host: HTMLElement, key: str
   // Nothing to paint, and a fetch of "" would load the app page itself.
   if (!track.coverUri) return;
   if (style === "color") return applyColorBackground(host, track);
-  if (style === "artist" || style === "cover") return applyImageBackground(host, track, style);
+  if (style === "artist" || style === "cover") return applyImageBackground(host, key, track, style);
   return applyKawarpBackground(host, key, track);
 }
 
@@ -566,16 +572,63 @@ export default async function ApplyDynamicBackground(host: HTMLElement, key: str
 const fadesInWithCss = (key: string) => key === PAGE_BACKGROUND_KEY && isRefined();
 
 /** Runs after each image that went into `kawarp`; the first one reveals its canvas. */
-function onCanvasLoaded(host: HTMLElement, key: string, canvas: HTMLElement, kawarp: Kawarp) {
+function onCanvasLoaded(
+  host: HTMLElement,
+  key: string,
+  canvas: HTMLElement,
+  kawarp: Kawarp,
+  final: boolean
+) {
   // Disposed or replaced (page closed, NPV cleanup, style switch) while loading.
   if (KawarpMap.get(key) !== kawarp) return;
+  // Only the full cover ends a run of failures: a preview that loads while the full
+  // one keeps failing would otherwise reset the count and retry without limit.
+  if (final) coverLoadFailures.delete(key);
   startKawarp(kawarp);
   if (!canvas.classList.contains("is-pending")) return;
   revealLayer(host, canvas);
   if (fadesInWithCss(key)) kawarp.setOptions({ transitionDuration: KawarpTransitionDuration });
 }
 
+/*
+ * Set the first time Kawarp can't start because the client has no WebGL, as on Linux
+ * systems where Spotify's GPU process is blocklisted or disabled. From then on the
+ * animated style paints a heavily blurred cover instead, on every host, rather than
+ * failing again on each song and refresh tick. It lasts for the session: WebGL doesn't
+ * come back without restarting Spotify.
+ */
+let webglUnavailable = false;
+
+/** Load attempts per host key and cover, so a cover that keeps failing isn't retried forever. */
+const coverLoadFailures = new Map<string, { coverUri: string; count: number }>();
+const COVER_RETRY_LIMIT = 3;
+const COVER_RETRY_BASE_MS = 2000;
+
+/**
+ * After a failed load, drop the layer's claim on the cover (else every later apply
+ * treats it as already shown) and try again shortly, since nothing else re-applies
+ * while the song stays the same. The layer is the Kawarp canvas or, without WebGL or
+ * under Cover Art, the image layer. A newer cover or host, or the layer being taken
+ * down, makes the retry a no-op.
+ */
+function retryFailedCover(host: HTMLElement, key: string, layer: HTMLElement, track: TrackSnapshot) {
+  if (layer.getAttribute("data-cover-id") === track.coverUri) layer.removeAttribute("data-cover-id");
+  const kind = layer.tagName === "CANVAS" ? "canvas" : ".StaticBackground";
+  const prior = coverLoadFailures.get(key);
+  const count = prior?.coverUri === track.coverUri ? prior.count + 1 : 1;
+  coverLoadFailures.set(key, { coverUri: track.coverUri, count });
+  if (count > COVER_RETRY_LIMIT) return;
+  setTimeout(() => {
+    // Only while the failed layer is still this host's background. Turning the background
+    // off, opening fullscreen over the NPV or switching style removes it; applying here
+    // would bypass those checks and bring it back.
+    if (track.isStale() || !layer.isConnected || liveLayer(host, kind) !== layer) return;
+    void ApplyDynamicBackground(host, key);
+  }, COVER_RETRY_BASE_MS * count);
+}
+
 async function applyKawarpBackground(host: HTMLElement, key: string, track: TrackSnapshot) {
+  if (webglUnavailable) return applyImageBackground(host, key, track, "cover", true);
   if (liveLayer(host, "canvas")?.getAttribute("data-cover-id") === track.coverUri) return;
 
   // Resolve a Kawarp-loadable source up front (rasterizing local art if needed)
@@ -602,11 +655,12 @@ async function applyKawarpBackground(host: HTMLElement, key: string, track: Trac
   if (liveCanvas && liveKawarp) {
     liveCanvas.setAttribute("data-cover-id", track.coverUri);
     try {
-      await loadCoverProgressively(liveKawarp, source, track.previewUrl, track.isStale, () =>
-        onCanvasLoaded(host, key, liveCanvas, liveKawarp)
+      await loadCoverProgressively(liveKawarp, source, track.previewUrl, track.isStale, (final) =>
+        onCanvasLoaded(host, key, liveCanvas, liveKawarp, final)
       );
     } catch (err) {
       dynamicBgLogger.warn("Dynamic background load failed", err);
+      retryFailedCover(host, key, liveCanvas, track);
     }
     return;
   }
@@ -619,13 +673,21 @@ async function applyKawarpBackground(host: HTMLElement, key: string, track: Trac
   // An instance whose canvas is gone would otherwise be overwritten here and
   // keep rendering forever.
   KawarpMap.get(key)?.dispose();
+  KawarpMap.delete(key);
 
-  const kawarp = new Kawarp(canvas, {
-    ...KawarpOptionsStatic,
-    animationSpeed: currentSpeed,
-    // When CSS fades the canvas in, the first image goes in at once.
-    transitionDuration: cssFade ? 0 : KawarpOptionsStatic.transitionDuration,
-  });
+  let kawarp: Kawarp;
+  try {
+    kawarp = new Kawarp(canvas, {
+      ...KawarpOptionsStatic,
+      animationSpeed: currentSpeed,
+      // When CSS fades the canvas in, the first image goes in at once.
+      transitionDuration: cssFade ? 0 : KawarpOptionsStatic.transitionDuration,
+    });
+  } catch (err) {
+    webglUnavailable = true;
+    dynamicBgLogger.warn("Animated background unavailable (no WebGL); showing the blurred cover instead", err);
+    return applyImageBackground(host, key, track, "cover", true);
+  }
   appliedSpeeds.set(kawarp, currentSpeed);
   KawarpMap.set(key, kawarp);
   canvasKawarps.set(canvas, kawarp);
@@ -635,11 +697,12 @@ async function applyKawarpBackground(host: HTMLElement, key: string, track: Trac
   kawarp.blurPasses = blurPassesFor(kawarp, key, isExperimentEnabled("musicReactiveBackground"));
 
   try {
-    await loadCoverProgressively(kawarp, source, track.previewUrl, track.isStale, () =>
-      onCanvasLoaded(host, key, canvas, kawarp)
+    await loadCoverProgressively(kawarp, source, track.previewUrl, track.isStale, (final) =>
+      onCanvasLoaded(host, key, canvas, kawarp, final)
     );
   } catch (err) {
     dynamicBgLogger.warn("Dynamic background load failed", err);
+    retryFailedCover(host, key, canvas, track);
     return;
   }
   if (!cssFade) {
@@ -672,11 +735,23 @@ export async function PrefetchArtistImage(): Promise<void> {
   );
 }
 
-async function applyImageBackground(host: HTMLElement, track: TrackSnapshot, style: "artist" | "cover") {
+/** `noWebGL`: standing in for the animated style (see webglUnavailable), so it's styled on any host. */
+async function applyImageBackground(
+  host: HTMLElement,
+  key: string,
+  track: TrackSnapshot,
+  style: "artist" | "cover",
+  noWebGL = false
+) {
   const imageUri = await resolveBackgroundImage(track, style);
   if (!imageUri || track.isStale()) return;
 
-  const isCurrent = () => liveLayer(host, ".StaticBackground")?.getAttribute("data-cover-id") === imageUri;
+  // The blurred no-WebGL layer and a plain one show the same image differently,
+  // so switching between Animated and Cover Art must not reuse the other's layer.
+  const isCurrent = () => {
+    const live = liveLayer(host, ".StaticBackground");
+    return live?.getAttribute("data-cover-id") === imageUri && live.classList.contains("NoWebGL") === noWebGL;
+  };
   if (isCurrent()) {
     // Same image under a different style (no artist header): just clear anything else.
     retireLayers(host, liveLayer(host, ".StaticBackground")!);
@@ -690,17 +765,27 @@ async function applyImageBackground(host: HTMLElement, track: TrackSnapshot, sty
   // Decoded before it goes in, so the transition starts on a painted image.
   const preload = new Image();
   preload.src = src;
-  await withTimeout(preload.decode(), IMAGE_DECODE_TIMEOUT_MS).catch(() => undefined);
+  const decoded = await withTimeout(preload.decode(), IMAGE_DECODE_TIMEOUT_MS).then(
+    () => true,
+    () => false
+  );
+  // Done loading with nothing to show: a failed request or a broken image, not a slow
+  // one, which may still arrive and is shown as it is.
+  const failed = !decoded && preload.complete && preload.naturalWidth === 0;
 
   // Another apply for this same track may have painted it while we awaited.
   if (track.isStale() || isCurrent()) return;
 
   const layer = document.createElement("div");
   layer.classList.add("spicy-dynamic-bg", "StaticBackground");
+  if (noWebGL) layer.classList.add("NoWebGL");
   layer.style.setProperty("--BackgroundImage", `url("${src}")`);
-  layer.setAttribute("data-cover-id", imageUri);
+  // A failed image doesn't claim the cover, so the retry loads it again.
+  if (!failed) layer.setAttribute("data-cover-id", imageUri);
   host.appendChild(layer);
   revealLayer(host, layer);
+  if (failed) retryFailedCover(host, key, layer, track);
+  else coverLoadFailures.delete(key);
 }
 
 /**

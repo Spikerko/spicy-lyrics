@@ -655,13 +655,17 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
     if (!allowForceScrolling) return;
     const container = ScrollSimplebar?.getScrollElement() as HTMLElement;
     if (!container) return;
-    isUserScrolling = false;
+    // In a gap between lines (or an intro with no "•••" row) there's no current
+    // line, so the next one is the target. Returning without one left the queued
+    // scroll retrying every tick, clearing the user's scroll each time.
+    const forceTarget = allLinesSung ? null : (currentLine ?? sideTarget);
     const scrollToLine = allLinesSung
       ? Lines[Lines.length - 1]?.HTMLElement
-      : currentLine?.HTMLElement;
+      : forceTarget?.HTMLElement;
     if (!scrollToLine) return;
+    isUserScrolling = false;
     lastLine = scrollToLine;
-    const forceScrollLineIndex = allLinesSung ? Lines.length - 1 : currentLine?._LineIndex;
+    const forceScrollLineIndex = allLinesSung ? Lines.length - 1 : forceTarget?._LineIndex;
     ScrollTo(
       container,
       scrollToLine,
@@ -686,13 +690,14 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
     if (!allowForceScrolling) return;
     const container = ScrollSimplebar?.getScrollElement() as HTMLElement;
     if (!container) return;
-    isUserScrolling = false;
+    const smoothTarget = allLinesSung ? null : (currentLine ?? sideTarget);
     const scrollToLine = allLinesSung
       ? Lines[Lines.length - 1]?.HTMLElement
-      : currentLine?.HTMLElement;
+      : smoothTarget?.HTMLElement;
     if (!scrollToLine) return;
+    isUserScrolling = false;
     lastLine = scrollToLine;
-    const smoothScrollLineIndex = allLinesSung ? Lines.length - 1 : currentLine?._LineIndex;
+    const smoothScrollLineIndex = allLinesSung ? Lines.length - 1 : smoothTarget?._LineIndex;
     ScrollTo(container, scrollToLine, false, GetScrollType(), smoothScrollLineIndex);
     if (smoothForceScrollQueued) {
       smoothForceScrollQueued = false; // Reset the queue after using it
