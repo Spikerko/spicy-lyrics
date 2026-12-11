@@ -159,6 +159,17 @@ aside:has(.spicy-dynamic-bg) .iHa_q9pq4un3VNRQgwTx {
   animation: SDB_StaticBG_T_OUT forwards 850ms cubic-bezier(0.66, 0, 0.34, 1);
 }
 
+/* No WebGL (dynamicBackground.ts, webglUnavailable): the animated style's stand-in, the cover
+   blurred until it reads as colour, like the animation. Its own blur beats the Cover Art setting's,
+   which the user never chose here. Unscoped, because it also stands in on the NPV and the
+   now playing bar; on the lyrics page the rules above take over and pick this blur up. */
+.spicy-dynamic-bg.StaticBackground.NoWebGL {
+  --BackgroundImageBlur: 60px;
+  background: var(--BackgroundImage) center / cover no-repeat;
+  filter: brightness(0.55) contrast(1.05) saturate(1.7) blur(var(--BackgroundImageBlur));
+  scale: 1.25;
+}
+
 /* Refined: the image sits on a pseudo-element that overhangs the layer by twice the
    blur radius, so the blur's soft rim falls outside the clip and nothing is cropped
    when there's no blur. */
