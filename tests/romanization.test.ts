@@ -119,3 +119,17 @@ describe("romanization corpus", () => {
       await Bun.write(process.env.ROMANIZATION_DUMP, JSON.stringify(dump, null, 1));
   });
 });
+
+// Romaji a lyrics file supplies with its words run together keeps the file's
+// letters and takes our gaps, whether the file writes を "o" or "wo".
+describe("supplied romaji", () => {
+  test.each([
+    ["kimiomatteru", "Kimi o matteru"],
+    ["kimiwomatteru", "Kimi wo matteru"],
+  ])("%s", async (supplied, expected) => {
+    await (await import("../src/utils/Lyrics/KuromojiAnalyzer.ts")).init();
+    const line = { Type: "Vocal", Text: "君を待ってる", TransliteratedText: supplied };
+    await ProcessLyrics({ Type: "Line", Content: [line] });
+    expect(line.TransliteratedText).toBe(expected);
+  });
+});

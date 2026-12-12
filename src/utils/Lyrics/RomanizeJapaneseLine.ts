@@ -8,8 +8,8 @@ import * as KuromojiAnalyzer from "./KuromojiAnalyzer.ts";
  * their reading in context and words split over several syllables keep it,
  * and Hepburn writes it out. The spelling is the one romanized lyric pages
  * use: long vowels as written ("kyou", "koohii"), particles as said ("wa",
- * "e", "wo"), and a gap between words with endings kept on their word
- * ("kimi no namae wo yonde ita").
+ * "e", "o"), and a gap between words with endings kept on their word
+ * ("kimi no namae o yonde ita").
  */
 
 export type LineSyllable = { Text: string; IsPartOfWord?: boolean };
@@ -388,8 +388,7 @@ export const RomanizeJapaneseLine = async (
   let lastVowel = "";
   pieces.forEach(({ syllable, piece, newWord }, k) => {
     let out: string;
-    if (piece === "ヲ") out = "wo";
-    else if (!/[っッ]$/.test(piece)) out = romanize(piece);
+    if (!/[っッ]$/.test(piece)) out = romanize(piece);
     else {
       // The consonant the stop doubles, from the first sound after it.
       const next = pieces[k + 1] ? romanize(pieces[k + 1].piece) : "";

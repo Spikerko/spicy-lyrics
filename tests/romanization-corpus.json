@@ -19,7 +19,25 @@
 			"id": "ja-wo",
 			"lang": "ja",
 			"syllables": ["君", "を", "待", "っ", "て", "る"],
-			"expected": ["Kimi ", "wo ", "ma", "t", "te", "ru"]
+			"expected": ["Kimi ", "o ", "ma", "t", "te", "ru"]
+		},
+		{
+			"id": "ja-wo-sentence",
+			"lang": "ja",
+			"syllables": ["で", "も", "何", "を", "す", "れ", "ば", "い", "い", "の"],
+			"expected": ["De", "mo ", "nani ", "o ", "su", "re", "ba ", "i", "i ", "no"]
+		},
+		{
+			"id": "ja-wo-unsplit",
+			"lang": "ja",
+			"syllables": ["君を"],
+			"expected": ["Kimi o"]
+		},
+		{
+			"id": "ja-wo-katakana",
+			"lang": "ja",
+			"syllables": ["ヲ", "タ", "ク"],
+			"expected": ["O", "ta", "ku"]
 		},
 		{
 			"id": "ja-long",
@@ -67,7 +85,7 @@
 			"id": "ja-yonde",
 			"lang": "ja",
 			"syllables": ["名", "前", "を ", "呼", "ん", "で", "い", "た"],
-			"expected": ["Na", "mae ", "wo ", "yo", "n", "de ", "i", "ta"]
+			"expected": ["Na", "mae ", "o ", "yo", "n", "de ", "i", "ta"]
 		},
 		{
 			"id": "ja-odoriji",

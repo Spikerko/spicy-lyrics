@@ -486,7 +486,8 @@ const applyUnit = (unit: RomanizeUnit, result: UnitResult): boolean => {
 // "written8": romaji a lyrics file spaces only in part (doudemoiiyouna
 // yorudakedo) gets the same gaps, capitals and punctuation, so cached lyrics
 // are redone.
-const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written8" : "said");
+// "written9": を is "o", not "wo".
+const japaneseRomajiSpelling = () => (isExperimentEnabled("romajiAsWritten") ? "written9" : "said");
 
 // Share of a song's lines with run-together romaji above which the song is
 // taken to be written that way throughout. Files that space their romaji have
@@ -629,11 +630,15 @@ const carryLayout = (theirs: string, ours: string): string => {
   // What goes in front of each of the file's letters, where it changes.
   const replaceBefore = new Map<number, string>();
   oBefore.forEach((sep, j) => {
-    const i = pairedWith[j];
+    let i = pairedWith[j];
     if (sep === "" || i < 0) return;
     const agrees =
       tLetters[i] === oLetters[j] || (i > 0 && j > 0 && tLetters[i - 1] === oLetters[j - 1]);
     if (!agrees) return;
+    // A file that writes を "wo" where ours is "o": the gap goes before its w,
+    // not inside the word.
+    const particleO = oLetters[j] === "o" && (j === m - 1 || oBefore[j + 1] !== "");
+    if (particleO && i > 0 && tLetters[i - 1] === "w" && !pairedWith.includes(i - 1)) i--;
     const from = i === 0 ? 0 : tAt[i - 1] + 1;
     const existing = chars.slice(from, tAt[i]).join("");
     if (HasPunctuation.test(existing)) return;
