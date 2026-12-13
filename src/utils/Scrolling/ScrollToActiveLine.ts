@@ -35,6 +35,7 @@ import {
 } from "../Lyrics/LyricsVirtualizer.ts";
 import { IsScrollbarDragging } from "./Simplebar/ScrollSimplebar.ts";
 import { IsBGLine, PickScrollLineIndex } from "./ScrollTarget.ts";
+import { OversizedLyricOffset, ResetOversizedLyricPages } from "./OversizedLyricPages.ts";
 
 // Define intersection types that include _LineIndex
 type LyricsLineWithIndex = LyricsLine & { _LineIndex: number };
@@ -43,6 +44,7 @@ type EnhancedLyricsItem = LyricsLineWithIndex | LyricsSyllableWithIndex;
 
 // Define proper types for variables
 let lastLine: HTMLElement | null = null;
+let lastScrollPage: { line: HTMLElement; offset: number } | null = null;
 let isUserScrolling = false;
 let lastUserScrollTime = 0;
 let lastPosition: number = 0;
@@ -296,7 +298,8 @@ function ScrollBackToLine() {
   isUserScrolling = false;
   lastLine = LineElem;
   PageContainer?.querySelector(".LyricsContainer .LyricsContent")?.classList.remove("HideLineBlur");
-  ScrollTo(container, LineElem, false, GetScrollType(), sideItem._LineIndex, true);
+  ScrollTo(container, LineElem, false, GetScrollType(), sideItem._LineIndex, true,
+    OversizedLyricOffset(container, sideItem, SpotifyPlayer.GetPosition()));
 }
 
 // Between lines, the next one to be sung; after the last, the last.
@@ -444,22 +447,28 @@ const ScrollTo = (
   type: "Center" | "Top" = "Center",
   lineIndex?: number,
   // Glides however far the line is (the scroll-to-active button).
-  glide: boolean = false
+  glide: boolean = false,
+  pageOffset: number | null = null
 ) => {
+  const pageTurn = pageOffset !== null && lastScrollPage?.line === element;
+  lastScrollPage = pageOffset === null ? null : { line: element, offset: pageOffset };
   if (lineIndex !== undefined && getLyricsVirtualizer()) {
     // instantScroll is effectively always true in the virtualizer path
     // (we set scrollTop directly), but passing the flag keeps the intent
     // explicit and allows a future smooth-scroll path if needed.
     scrollLyricsToIndex(
       lineIndex,
-      type === "Top" ? "start" : "center",
+      pageOffset !== null || type === "Top" ? "start" : "center",
       instantScroll,
-      type === "Top" ? -GetTopScrollOffset(container) : GetCenterScrollOffset(container),
-      glide
+      pageOffset ?? (type === "Top" ? -GetTopScrollOffset(container) : GetCenterScrollOffset(container)),
+      glide,
+      pageTurn
     );
     return;
   }
-  if (type === "Center") {
+  if (pageOffset !== null) {
+    ScrollIntoTopViewCSS(container, element, -pageOffset, instantScroll);
+  } else if (type === "Center") {
     ScrollIntoCenterViewCSS(container, element, -GetCenterScrollOffset(container), instantScroll);
   } else if (type === "Top") {
     ScrollIntoTopViewCSS(container, element, GetTopScrollOffset(container), instantScroll);
@@ -623,14 +632,20 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
     if (bloomEarly) PositionOffset = scroll.LeadMs;
   }
   const ProcessedPosition = Position + PositionOffset;
-  const currentLine = GetScrollLine(Lines, ProcessedPosition) as EnhancedLyricsItem | null;
+  let currentLine = GetScrollLine(Lines, ProcessedPosition) as EnhancedLyricsItem | null;
+  const sideContainer = ScrollSimplebar?.getScrollElement() as HTMLElement | undefined;
+  // Early Scroll still prepares the next line, after the current page's lyric finishes.
+  if (sideContainer && currentLine && PositionOffset > 0 && currentLine.StartTime > Position) {
+    const singing = GetScrollLine(Lines, Position);
+    if (singing && Position < GetLeadEndTime(singing) &&
+      OversizedLyricOffset(sideContainer, singing, Position) !== null) currentLine = singing;
+  }
   SetBloomFocus(bloomTimed ? (currentLine?.HTMLElement ?? null) : null);
   // Once the scroll has moved on early, the lines above it count as sung.
   setEarlySungBefore(bloomEarly && currentLine ? currentLine._LineIndex : -1);
 
   // Before the returns below, which skip the rest in the intro and outro.
   const sideTarget = currentLine ?? LineAfter(Lines, ProcessedPosition);
-  const sideContainer = ScrollSimplebar?.getScrollElement() as HTMLElement | undefined;
   if (sideTarget && sideContainer) TrackActiveLineSide(sideContainer, sideTarget);
 
   let notSungCount = 0;
@@ -662,13 +677,23 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
     if (!scrollToLine) return;
     lastLine = scrollToLine;
     const forceScrollLineIndex = allLinesSung ? Lines.length - 1 : currentLine?._LineIndex;
+    const item = allLinesSung ? Lines.at(-1) : currentLine;
+    const instant = shouldForceScroll || (lastPosition !== 0 && wasDrasticPositionChange(lastPosition, Position));
+    const wasDetached = !scrollToLine.isConnected;
     ScrollTo(
       container,
       scrollToLine,
-      shouldForceScroll || (lastPosition !== 0 && wasDrasticPositionChange(lastPosition ?? 0, Position)),
+      instant,
       GetScrollType(),
-      forceScrollLineIndex
+      forceScrollLineIndex,
+      false,
+      item ? OversizedLyricOffset(container, item, Position) : null
     );
+    // An instant seek can mount a virtualized line too far away to measure before the jump.
+    if (instant && wasDetached && item) {
+      const offset = OversizedLyricOffset(container, item, Position);
+      if (offset !== null) ScrollTo(container, scrollToLine, true, GetScrollType(), forceScrollLineIndex, false, offset);
+    }
     if (forceScrollQueued) {
       forceScrollQueued = false; // Reset the queue after using it
     }
@@ -693,7 +718,9 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
     if (!scrollToLine) return;
     lastLine = scrollToLine;
     const smoothScrollLineIndex = allLinesSung ? Lines.length - 1 : currentLine?._LineIndex;
-    ScrollTo(container, scrollToLine, false, GetScrollType(), smoothScrollLineIndex);
+    const item = allLinesSung ? Lines.at(-1) : currentLine;
+    ScrollTo(container, scrollToLine, false, GetScrollType(), smoothScrollLineIndex, false,
+      item ? OversizedLyricOffset(container, item, Position) : null);
     if (smoothForceScrollQueued) {
       smoothForceScrollQueued = false; // Reset the queue after using it
     }
@@ -873,10 +900,12 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
         }
         //}
         // Scroll if the line is different from the last auto-scrolled line
-        if (!isSameLine) {
+        const pageOffset = OversizedLyricOffset(container, currentLine, Position);
+        const oldPageOffset = lastScrollPage?.line === LineElem ? lastScrollPage.offset : null;
+        if (!isSameLine || pageOffset !== oldPageOffset) {
           lastLine = LineElem;
           const Scroll = () => {
-            ScrollTo(container, LineElem, false, GetScrollType(), currentLine._LineIndex);
+            ScrollTo(container, LineElem, false, GetScrollType(), currentLine._LineIndex, false, pageOffset);
             scrolledToLastLine = false;
             scrolledToFirstLine = false;
           };
@@ -885,7 +914,7 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
           // it collapses, so scrolling at the same moment makes the two read as
           // one motion instead of two.
           if (
-            !$smoothScrolling.get() &&
+            !isSameLine && pageOffset === null && !$smoothScrolling.get() &&
             !lyricsUseRefreshedLayout() &&
             Lines[currentLine._LineIndex - 1] &&
             Lines[currentLine._LineIndex - 1].DotLine === true
@@ -918,6 +947,8 @@ export function QueueSmoothForceScroll() {
 
 export function ResetLastLine() {
   lastLine = null;
+  lastScrollPage = null;
+  ResetOversizedLyricPages();
   lastViewportLine = null;
   lastViewportContainer = null;
   lastIsLineInViewport = false;
@@ -959,6 +990,8 @@ export function CleanupScrollEvents() {
   // the rest of the session.
 
   // Reset module variables
+  lastScrollPage = null;
+  ResetOversizedLyricPages();
   currentSimpleBarInstance = null;
   wheelHandler = null;
   touchMoveHandler = null;

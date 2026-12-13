@@ -334,6 +334,7 @@ class LyricsVirtualizer {
   private _cascadeLastTs: number | null = null;
   // The retry chain in flight was started by a ripple scroll.
   private _cascadeChain = false;
+  private _cascadePageTurn = false;
   // The credits, provider and song info under the list are plain flow content,
   // so they move with scrollTop alone. They get the last row's ripple offset or
   // the glide's sub-pixel remainder, whichever is running, through `translate`.
@@ -1676,7 +1677,8 @@ class LyricsVirtualizer {
     align: "start" | "center" | "end" | "auto" = "center",
     instant: boolean = false,
     padding: number = 0,
-    glide: boolean = false
+    glide: boolean = false,
+    pageTurn: boolean = false
   ): void {
     if (this._scrollVerifyRAF !== null) {
       cancelAnimationFrame(this._scrollVerifyRAF);
@@ -1693,6 +1695,7 @@ class LyricsVirtualizer {
     // Bloom follows lines with the ripple, in place of either
     // kind of smooth scroll. The list itself moves instantly; the rows animate.
     this._cascadeChain = !instant && this._refreshed;
+    this._cascadePageTurn = pageTurn;
     if (this._cascadeChain) {
       this._stopSmoothScroll();
       this._setConverging(true);
@@ -1724,7 +1727,7 @@ class LyricsVirtualizer {
   ): void {
     const v = this._virtualizer;
     if (!v || Math.abs(to - from) < 0.5) return;
-    if (target >= 0 && Math.abs(to - from) > viewportHeight * CASCADE_MAX_JUMP) {
+    if (target >= 0 && !this._cascadePageTurn && Math.abs(to - from) > viewportHeight * CASCADE_MAX_JUMP) {
       this._stopCascade();
       return;
     }
@@ -1875,6 +1878,7 @@ class LyricsVirtualizer {
     this._setTrailingOffset(0);
     this._cascadeLastTs = null;
     this._cascadeChain = false;
+    this._cascadePageTurn = false;
   }
 
   // Where item N sits in the virtual container. Unmeasured items fall back to an
@@ -2599,9 +2603,10 @@ export function scrollLyricsToIndex(
   align: "start" | "center" | "end" | "auto" = "center",
   instant: boolean = false,
   padding: number = 0,
-  glide: boolean = false
+  glide: boolean = false,
+  pageTurn: boolean = false
 ): void {
-  lyricsVirtualizer.scrollToIndex(index, align, instant, padding, glide);
+  lyricsVirtualizer.scrollToIndex(index, align, instant, padding, glide, pageTurn);
 }
 
 export function lyricsCenterScrollTopAt(position: number): number | null {
