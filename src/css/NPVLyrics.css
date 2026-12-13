@@ -492,15 +492,13 @@ html.SpicyLyrics_NPVMorph::view-transition-new(spicy-npv-card) {
   --DefaultLyricsSize: calc(clamp(1.85rem, calc(1cqw * 6), 2.8rem) * var(--SL-LyricsScale, 1));
   /* Tighter fade than the default mask (solid only from 64px down), so the
      small top padding below still leaves the first line readable. */
-  --ImageMask: linear-gradient(
-    180deg,
-    transparent 0,
-    transparent 8px,
-    var(--spice-sidebar) calc(28px + var(--SL-LyricsContent_MaskTopPadding, 0px)),
-    var(--spice-sidebar) calc(100% - 28px),
-    transparent calc(100% - 8px),
-    transparent
-  );
+  --SL-LyricsFadeTop: 28px;
+  --SL-LyricsFadeBottom: 28px;
+  --SL-LyricsFadeTopTransparent: 8px;
+  --SL-LyricsFadeBottomTransparent: 8px;
+  --SL-LyricsMaskBottomTarget: 0px;
+  --SL-LyricsFadeBottomReserve: 0px;
+  --PinnedCreditsLift: 0px;
 }
 
 /* Pull the lyrics up to the top of the card (default is margin-top: 25cqh);

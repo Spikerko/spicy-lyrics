@@ -84,29 +84,65 @@ function MeasureRows(line: LyricsLine): TimedRow[] {
   return rows;
 }
 
-type PageLayout = { inset: number; pages: Page[] } | null;
-const layouts = new Map<HTMLElement, PageLayout | undefined>();
+type PageLayout = { rows?: TimedRow[]; height: number; pages: Page[] };
+type Viewport = { top: number; height: number };
+const layouts = new Map<HTMLElement, PageLayout>();
 let scrollElement: HTMLElement | null = null;
 let sizeObserver: ResizeObserver | null = null;
 let maskObserver: MutationObserver | null = null;
 let maskElement: HTMLElement | null = null;
+let viewport: Viewport | undefined;
+const maskEvents = ["transitionrun", "transitionend", "transitioncancel"] as const;
 
-function InvalidateLayouts() {
-  for (const element of layouts.keys()) layouts.set(element, undefined);
+function InvalidateViewport() {
+  viewport = undefined;
 }
 
 function OnMaskTransition(event: TransitionEvent) {
-  if (event.target === maskElement && event.propertyName === "--SL-LyricsContent_MaskTopPadding")
-    InvalidateLayouts();
+  if (
+    event.target === maskElement &&
+    (event.propertyName === "--SL-LyricsContent_MaskTopPadding" ||
+      event.propertyName === "--SL-LyricsContent_MaskBottomPadding")
+  )
+    InvalidateViewport();
+}
+
+export function LyricsMaskViewport(height: number, property: (name: string) => string): Viewport {
+  const number = (name: string) => parseFloat(property(name)) || 0;
+  const fade = (side: "Top" | "Bottom") => {
+    const limit = property(`--SL-LyricsFade${side}Limit`).trim();
+    const length = parseFloat(limit) || 0;
+    return Math.min(
+      number(`--SL-LyricsFade${side}`),
+      limit.endsWith("%") ? (height * length) / 100 : length
+    );
+  };
+  // Reserve an incoming overlay immediately and keep room for one still fading out.
+  const top =
+    fade("Top") +
+    Math.max(number("--SL-LyricsMaskTopTarget"), number("--SL-LyricsContent_MaskTopPadding"));
+  const bottom =
+    fade("Bottom") +
+    number("--PinnedCreditsLift") +
+    Math.max(number("--SL-LyricsMaskBottomTarget"), number("--SL-LyricsFadeBottomReserve"));
+  return { top, height: height - top - bottom };
+}
+
+function ReadViewport(container: HTMLElement, content: HTMLElement): Viewport {
+  const style = content.ownerDocument.defaultView?.getComputedStyle(content);
+  return LyricsMaskViewport(container.clientHeight, (name) => style?.getPropertyValue(name) ?? "");
 }
 
 export function ResetOversizedLyricPages() {
   layouts.clear();
   sizeObserver?.disconnect();
   maskObserver?.disconnect();
-  maskElement?.removeEventListener("transitionend", OnMaskTransition);
+  for (const event of maskEvents) maskElement?.removeEventListener(event, OnMaskTransition);
   maskElement = null;
   scrollElement = null;
+  sizeObserver = null;
+  maskObserver = null;
+  InvalidateViewport();
 }
 
 export function OversizedLyricOffset(
@@ -122,50 +158,55 @@ export function OversizedLyricOffset(
     const view = container.ownerDocument.defaultView;
     sizeObserver = view
       ? new view.ResizeObserver((entries) => {
-          if (entries.some(({ target }) => target === container)) InvalidateLayouts();
-          else
+          InvalidateViewport();
+          if (entries.some(({ target }) => target === container)) {
+            for (const layout of layouts.values()) {
+              layout.height = -Infinity;
+              layout.rows = undefined;
+            }
+          } else
             for (const { target } of entries) {
-              if (layouts.has(target as HTMLElement)) layouts.set(target as HTMLElement, undefined);
+              const layout = layouts.get(target as HTMLElement);
+              if (layout) {
+                layout.height = -Infinity;
+                layout.rows = undefined;
+              }
             }
         })
       : null;
     sizeObserver?.observe(container);
     const box = container.closest(".LyricsContainer");
     maskElement = container.closest<HTMLElement>(".LyricsContent");
-    maskElement?.addEventListener("transitionend", OnMaskTransition);
-    maskObserver = view ? new view.MutationObserver(InvalidateLayouts) : null;
+    for (const event of maskEvents) maskElement?.addEventListener(event, OnMaskTransition);
+    maskObserver = view ? new view.MutationObserver(InvalidateViewport) : null;
     if (box) maskObserver?.observe(box, { attributes: true, attributeFilter: ["class", "style"] });
+    if (maskElement && maskElement !== box)
+      maskObserver?.observe(maskElement, { attributes: true, attributeFilter: ["class", "style"] });
+    const page = container.closest("#SpicyLyricsPage");
+    if (page)
+      maskObserver?.observe(page, { attributes: true, attributeFilter: ["class", "style"] });
   }
-  if (layouts.get(element) === undefined) {
+  const visible = (viewport ??= ReadViewport(container, maskElement ?? container));
+  let layout = layouts.get(element);
+  if (!layout) {
     // Keep the sung line and the line Early Scroll proposes, without observing the song.
-    if (!layouts.has(element) && layouts.size >= 2) {
+    if (layouts.size >= 2) {
       const oldest = layouts.keys().next().value!;
       sizeObserver?.unobserve(oldest);
       layouts.delete(oldest);
     }
-    if (!layouts.has(element)) sizeObserver?.observe(element);
-    const height = container.clientHeight;
-    const popup = !!container.closest(".spicy-pip-wrapper");
-    const fade = popup ? Math.min(64, height * 0.25) : 64;
-    const topFade =
-      fade +
-      (maskElement
-        ? parseFloat(
-            maskElement.ownerDocument.defaultView
-              ?.getComputedStyle(maskElement)
-              .getPropertyValue("--SL-LyricsContent_MaskTopPadding") ?? ""
-          ) || 0
-        : 0);
-    const box = container.closest<HTMLElement>(".LyricsContainer");
-    const nextUp =
-      !popup && box?.classList.contains("NextUpRoom")
-        ? parseFloat(box.style.getPropertyValue("--SL-NextUpRoom")) || 0
-        : 0;
-    const available = height - topFade - fade - nextUp;
-    const rows = available > 0 && element.offsetHeight > available ? MeasureRows(line) : [];
-    const pages = BuildLyricPages(rows, available);
-    layouts.set(element, pages.length ? { inset: topFade, pages } : null);
+    sizeObserver?.observe(element);
+    layout = { height: -Infinity, pages: [] };
+    layouts.set(element, layout);
   }
-  const layout = layouts.get(element);
-  return layout ? LyricPageOffset(layout.pages, position) - layout.inset : null;
+  if (layout.height !== visible.height) {
+    layout.height = visible.height;
+    if (visible.height > 0 && element.offsetHeight > visible.height) {
+      layout.rows ??= MeasureRows(line);
+      layout.pages = BuildLyricPages(layout.rows, visible.height);
+    } else {
+      layout.pages = [];
+    }
+  }
+  return layout.pages.length ? LyricPageOffset(layout.pages, position) - visible.top : null;
 }

@@ -26,6 +26,24 @@
   initial-value: 0px;
 }
 
+@property --SL-LyricsMaskTopTarget {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --SL-LyricsMaskBottomTarget {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --PinnedCreditsLift {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 #SpicyLyricsPage .LyricsContainer .LyricsContent {
   --TextGlowDef: rgba(255, 255, 255, 0.15) 0px 0px 6px;
   --ActiveTextGlowDef: rgba(255, 255, 255, 0.4) 0px 0px 14px;
@@ -48,13 +66,24 @@
   scrollbar-color: transparent transparent;
   z-index: 9;
 
+  /* The mask and oversized scrolling share the solid stops. */
+  --SL-LyricsFadeTop: 64px;
+  --SL-LyricsFadeBottom: 64px;
+  --SL-LyricsFadeTopLimit: var(--SL-LyricsFadeTop);
+  --SL-LyricsFadeBottomLimit: var(--SL-LyricsFadeBottom);
+  --SL-LyricsFadeTopTransparent: 16px;
+  --SL-LyricsFadeBottomTransparent: 16px;
+  --PinnedCreditsLift: 0px;
+  --SL-LyricsContent_MaskTopPadding: var(--SL-LyricsMaskTopTarget);
+  --SL-LyricsContent_MaskBottomPadding: var(--SL-LyricsMaskBottomTarget);
+  --SL-LyricsFadeBottomReserve: var(--SL-LyricsContent_MaskBottomPadding);
   --ImageMask: linear-gradient(
     180deg,
     transparent 0,
-    transparent 16px,
-    var(--spice-sidebar) calc(64px + var(--SL-LyricsContent_MaskTopPadding)),
-    var(--spice-sidebar) calc(100% - 64px - var(--SL-LyricsContent_MaskBottomPadding)),
-    transparent calc(100% - 16px - var(--SL-LyricsContent_MaskBottomPadding)),
+    transparent var(--SL-LyricsFadeTopTransparent),
+    var(--spice-sidebar) calc(min(var(--SL-LyricsFadeTop), var(--SL-LyricsFadeTopLimit)) + var(--SL-LyricsContent_MaskTopPadding)),
+    var(--spice-sidebar) calc(100% - var(--PinnedCreditsLift) - min(var(--SL-LyricsFadeBottom), var(--SL-LyricsFadeBottomLimit)) - var(--SL-LyricsFadeBottomReserve)),
+    transparent calc(100% - var(--PinnedCreditsLift) - var(--SL-LyricsFadeBottomTransparent) - var(--SL-LyricsFadeBottomReserve)),
     transparent
   );
 
@@ -69,26 +98,23 @@
 }
 
 #SpicyLyricsPage .LyricsContainer.NextUpRoom .LyricsContent {
-  --SL-LyricsContent_MaskBottomPadding: var(--SL-NextUpRoom, 0px);
+  --SL-LyricsMaskBottomTarget: var(--SL-NextUpRoom, 0px);
 }
 
 #SpicyLyricsPage:not(.Fullscreen):has(.ViewControls .ViewControl:hover) .LyricsContainer .LyricsContent {
-  --SL-LyricsContent_MaskTopPadding: 32px;
+  --SL-LyricsMaskTopTarget: 32px;
 }
 
 /* Same mask, but the fades shrink with the lyrics area: a resized popup can
    leave well under 128px of lyrics, where the two fixed 64px fades overlapped
    and hid every line. Unchanged at the default popup size. */
 .spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .LyricsContent {
-  --ImageMask: linear-gradient(
-    180deg,
-    transparent 0,
-    transparent min(16px, 6%),
-    var(--spice-sidebar) calc(min(64px, 25%) + var(--SL-LyricsContent_MaskTopPadding)),
-    var(--spice-sidebar) calc(100% - min(64px, 25%)),
-    transparent calc(100% - min(16px, 6%)),
-    transparent
-  );
+  --SL-LyricsFadeTopLimit: 25%;
+  --SL-LyricsFadeBottomLimit: 25%;
+  --SL-LyricsFadeTopTransparent: min(16px, 6%);
+  --SL-LyricsFadeBottomTransparent: min(16px, 6%);
+  --SL-LyricsMaskBottomTarget: 0px;
+  --SL-LyricsFadeBottomReserve: 0px;
 }
 
 /* Once SimpleBar is up, the popup masks its wrapper instead: the scrollbar

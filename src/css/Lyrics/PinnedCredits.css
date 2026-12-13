@@ -43,27 +43,12 @@
 /* The lyrics fade out above the pinned rows rather than at the bottom edge. */
 #SpicyLyricsPage .LyricsContainer.HasPinnedCredits .LyricsContent {
   --PinnedCreditsLift: calc(var(--SL-PinnedCreditsHeight, 0px) + 24px);
-  --ImageMask: linear-gradient(
-    180deg,
-    transparent 0,
-    transparent 16px,
-    var(--spice-sidebar) calc(64px + var(--SL-LyricsContent_MaskTopPadding)),
-    var(--spice-sidebar) calc(100% - var(--PinnedCreditsLift) - 56px - var(--SL-LyricsContent_MaskBottomPadding)),
-    transparent calc(100% - var(--PinnedCreditsLift) - 8px - var(--SL-LyricsContent_MaskBottomPadding)),
-    transparent
-  );
+  --SL-LyricsFadeBottom: 56px;
+  --SL-LyricsFadeBottomTransparent: 8px;
 }
 
 .spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer.HasPinnedCredits .LyricsContent {
-  --ImageMask: linear-gradient(
-    180deg,
-    transparent 0,
-    transparent min(16px, 6%),
-    var(--spice-sidebar) calc(min(64px, 25%) + var(--SL-LyricsContent_MaskTopPadding)),
-    var(--spice-sidebar) calc(100% - var(--PinnedCreditsLift) - min(56px, 20%)),
-    transparent calc(100% - var(--PinnedCreditsLift) - 8px),
-    transparent
-  );
+  --SL-LyricsFadeBottomLimit: 20%;
 }
 
 /* No extra room under the lyrics is needed: the scroll already ends with enough space for the
