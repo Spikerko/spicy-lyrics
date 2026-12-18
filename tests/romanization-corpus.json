@@ -512,6 +512,66 @@
 			"lang": "ko",
 			"syllables": ["꽃", "잎", "들", "아"],
 			"expected": ["Kkon", "nip", "deu", "ra"]
+		},
+		{
+			"id": "ja-futari",
+			"lang": "ja",
+			"syllables": ["二人", "で ", "行", "こう"],
+			"expected": ["Futari ", "de ", "i", "kou"]
+		},
+		{
+			"id": "ja-hitori",
+			"lang": "ja",
+			"syllables": ["一", "人 ", "で"],
+			"expected": ["Hi", "tori ", "de"]
+		},
+		{
+			"id": "ja-ippo",
+			"lang": "ja",
+			"syllables": ["もう ", "一", "歩 ", "先", "へ"],
+			"expected": ["Mou ", "ip", "po ", "saki ", "e"]
+		},
+		{
+			"id": "ja-asatte",
+			"lang": "ja",
+			"syllables": ["明後日", "また"],
+			"expected": ["Asatte ", "mata"]
+		},
+		{
+			"id": "ja-soba",
+			"lang": "ja",
+			"syllables": ["君", "の ", "側", "に"],
+			"expected": ["Kimi ", "no ", "soba ", "ni"]
+		},
+		{
+			"id": "ja-gawa",
+			"lang": "ja",
+			"syllables": ["右", "側 ", "の ", "景", "色"],
+			"expected": ["Migi", "gawa ", "no ", "ke", "shiki"]
+		},
+		{
+			"id": "ja-cchi",
+			"lang": "ja",
+			"syllables": ["こっ", "ち ", "が ", "あっ", "ち"],
+			"expected": ["Koc", "chi ", "ga ", "ac", "chi"]
+		},
+		{
+			"id": "ja-particle-after-kana-word",
+			"lang": "ja",
+			"syllables": ["と", "き", "を ", "超", "え", "て"],
+			"expected": ["To", "ki ", "o ", "ko", "e", "te"]
+		},
+		{
+			"id": "ja-particle-after-kana-name",
+			"lang": "ja",
+			"syllables": ["と", "き", "の ", "中"],
+			"expected": ["To", "ki ", "no ", "naka"]
+		},
+		{
+			"id": "ja-cchi-latin-word",
+			"lang": "ja",
+			"syllables": ["こっ", "ち ", "catch"],
+			"expected": ["Koc", "chi ", "catch"]
 		}
 	]
 }
