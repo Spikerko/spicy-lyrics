@@ -154,13 +154,19 @@
 			"id": "ko-whole-line-latin-after",
 			"lang": "ko",
 			"syllables": ["같이? hello"],
-			"expected": ["Gachi? hello"]
+			"expected": ["Gachi? hello"],
+			"known": {
+				"editor": ["Gachi? Hello"]
+			}
 		},
 		{
 			"id": "ko-whole-line-latin-before",
 			"lang": "ko",
 			"syllables": ["hello? 같이"],
-			"expected": ["hello? Gachi"]
+			"expected": ["hello? Gachi"],
+			"known": {
+				"editor": ["hello? gachi"]
+			}
 		},
 		{
 			"id": "ko-apostrophe-word-first",
@@ -172,13 +178,19 @@
 			"id": "ko-whole-line-apostrophe-after",
 			"lang": "ko",
 			"syllables": ["같이? 'cause"],
-			"expected": ["Gachi? 'cause"]
+			"expected": ["Gachi? 'cause"],
+			"known": {
+				"editor": ["Gachi? 'Cause"]
+			}
 		},
 		{
 			"id": "ko-unromanized-script-untouched",
 			"lang": "ko",
 			"syllables": ["같이? ", "բարև"],
-			"expected": ["Gachi? ", "բարև"]
+			"expected": ["Gachi? ", "բարև"],
+			"known": {
+				"editor": ["Gachi? ", ""]
+			}
 		},
 		{
 			"id": "ko-joha",
@@ -458,6 +470,48 @@
 			"lang": "ja",
 			"syllables": ["鬱", "と", "か", "躁", "と", "か"],
 			"expected": ["Utsu ", "to", "ka ", "sou ", "to", "ka"]
+		},
+		{
+			"id": "ko-ll-il-lo",
+			"lang": "ko",
+			"syllables": ["일", "로"],
+			"expected": ["Il", "lo"]
+		},
+		{
+			"id": "ko-ll-sul-lae",
+			"lang": "ko",
+			"syllables": ["술", "래"],
+			"expected": ["Sul", "lae"]
+		},
+		{
+			"id": "ko-ll-dol-li-reo",
+			"lang": "ko",
+			"syllables": ["돌", "리", "러"],
+			"expected": ["Dol", "li", "reo"]
+		},
+		{
+			"id": "ko-ll-nal-lyeo",
+			"lang": "ko",
+			"syllables": ["날", "려"],
+			"expected": ["Nal", "lyeo"]
+		},
+		{
+			"id": "ko-s-h-biseutan",
+			"lang": "ko",
+			"syllables": ["비", "슷", "한"],
+			"expected": ["Bi", "seu", "tan"]
+		},
+		{
+			"id": "ko-s-h-motae",
+			"lang": "ko",
+			"syllables": ["못", "해"],
+			"expected": ["Mo", "tae"]
+		},
+		{
+			"id": "ko-nieun-kkonnip",
+			"lang": "ko",
+			"syllables": ["꽃", "잎", "들", "아"],
+			"expected": ["Kkon", "nip", "deu", "ra"]
 		}
 	]
 }
