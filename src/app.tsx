@@ -850,11 +850,15 @@ async function main() {
       fetchLyrics(Spicetify.Player.data?.item?.uri).then(ApplyLyrics);
     });
 
-    new IntervalManager(ScrollingIntervalTime, () => {
-      if (ScrollSimplebar) {
-        ScrollToActiveLine(ScrollSimplebar);
-      }
-    }).Start();
+    new IntervalManager(
+      ScrollingIntervalTime,
+      () => {
+        if (ScrollSimplebar) {
+          ScrollToActiveLine(ScrollSimplebar);
+        }
+      },
+      () => !!ScrollSimplebar
+    ).Start();
 
     interface Location {
       pathname: string;
@@ -980,7 +984,7 @@ async function main() {
           Global.Event.evoke("playback:loop", LoopType);
         }
         lastLoopType = LoopType;
-      }).Start();
+      }, () => !!PageContainer).Start();
     }
 
     {
@@ -998,7 +1002,7 @@ async function main() {
           Global.Event.evoke("playback:shuffle", ShuffleType);
         }
         lastShuffleType = ShuffleType;
-      }).Start();
+      }, () => !!PageContainer).Start();
     }
 
     {

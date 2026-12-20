@@ -104,7 +104,7 @@ onAnimationFrame((timestamp) => {
     while (samples.length > 0 && second - samples[0].second >= SAMPLE_SECONDS) samples.shift();
   }
   current.gaps.push(gap);
-});
+}, () => !!PageContainer?.isConnected);
 
 function describeSmoothness(): string {
   const cap = $animationFpsCapEnabled.get() ? `cap ${$animationFpsCap.get()} fps` : "no cap";

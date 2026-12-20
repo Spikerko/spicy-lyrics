@@ -13,7 +13,14 @@ const frameLogger = new Logger("Animation Frame");
 
 type FrameCallback = (timestamp: number) => void;
 
-const callbacks = new Set<FrameCallback>();
+/** Each callback with its test for whether it has anything to draw right now. */
+const callbacks = new Map<FrameCallback, () => boolean>();
+const always = () => true;
+
+// A requestAnimationFrame chain that never ends keeps the whole window producing
+// frames at the display's refresh rate, lyrics open or not. With nothing to draw,
+// the loop looks again on a slow timer instead.
+const IDLE_CHECK_MS = 100;
 
 // vsync timestamps jitter by a fraction of a millisecond. Without some slack a
 // 60 fps cap on a 60 Hz display would drop every other frame.
@@ -71,7 +78,7 @@ const run = (callback: FrameCallback, timestamp: number) => {
 
 const frame = (timestamp: number) => {
   if (!shouldRender(timestamp)) return;
-  for (const callback of callbacks) run(callback, timestamp);
+  for (const callback of callbacks.keys()) run(callback, timestamp);
   if (pending.size > 0) {
     // Swap first: callbacks that schedule themselves again land on the next frame.
     const due = pending;
@@ -115,14 +122,60 @@ const loop = (timestamp: number) => {
     drivingPopup = popup;
     popup.requestAnimationFrame(popupLoop);
   }
+  schedule();
+};
+
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+const hasWork = (): boolean => {
+  if (pending.size > 0) return true;
+  // The popup can go on showing with the main window minimised, where neither a frame
+  // nor a timer would arrive in time to wake the loop.
+  if (popupWindow()) return true;
+  for (const needsFrame of callbacks.values()) {
+    try {
+      if (needsFrame()) return true;
+    } catch (err) {
+      frameLogger.error("Animation frame check failed", err);
+      return true;
+    }
+  }
+  return false;
+};
+
+const schedule = () => {
+  if (hasWork()) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  // Lets popupLoop end, and has the next wake-up hand the popup its frames again.
+  drivingPopup = null;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    schedule();
+  }, IDLE_CHECK_MS);
+};
+
+const wake = () => {
+  if (idleTimer === null) return;
+  clearTimeout(idleTimer);
+  idleTimer = null;
   requestAnimationFrame(loop);
 };
 
 requestAnimationFrame(loop);
 
-/** Run `callback` on every rendered frame. Returns a function that unsubscribes it. */
-export function onAnimationFrame(callback: FrameCallback): () => void {
-  callbacks.add(callback);
+/**
+ * Run `callback` on every rendered frame. Returns a function that unsubscribes it.
+ * `needsFrame` says whether it has anything to draw: while no subscriber does, the
+ * loop sleeps, so leave it out only for a callback that subscribes just while busy.
+ */
+export function onAnimationFrame(
+  callback: FrameCallback,
+  needsFrame: () => boolean = always
+): () => void {
+  callbacks.set(callback, needsFrame);
+  wake();
   return () => callbacks.delete(callback);
 }
 
@@ -133,6 +186,7 @@ export function onAnimationFrame(callback: FrameCallback): () => void {
 export function requestCappedFrame(callback: FrameCallback): number {
   const id = nextPendingId++;
   pending.set(id, callback);
+  wake();
   return id;
 }
 

@@ -133,4 +133,4 @@ onAnimationFrame((timestamp) => {
     return;
   }
   followedKawarp = kawarp;
-});
+}, () => followedKawarp !== null || KawarpMap.has(NPV_KAWARP_KEY));

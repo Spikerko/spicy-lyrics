@@ -243,7 +243,7 @@ const LyricsInterval = () => {
   }
 };
 
-onAnimationFrame(LyricsInterval);
+onAnimationFrame(LyricsInterval, () => !!$lyricsContainerExists.get());
 
 // Define proper types for event listener variables
 let LinesEvListenerMaid: Maid | null = null;

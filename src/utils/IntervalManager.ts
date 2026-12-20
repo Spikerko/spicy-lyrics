@@ -12,14 +12,17 @@ class IntervalManager {
   private intervalId: ReturnType<typeof setInterval> | null;
   public Running: boolean;
   public Destroyed: boolean;
+  private needsFrame?: () => boolean;
 
-  constructor(duration: number, callback: () => void) {
+  // `needsFrame` applies to per-frame managers only: see onAnimationFrame.
+  constructor(duration: number, callback: () => void, needsFrame?: () => boolean) {
     if (Number.isNaN(duration)) {
       throw new Error("Duration cannot be NaN.");
     }
 
     this.maid = new Maid();
     this.callback = callback;
+    this.needsFrame = needsFrame;
     this.duration = duration === Infinity ? 0 : duration * 1000; // Convert seconds to milliseconds or set to 0 for immediate execution
     this.unsubscribeFrame = null;
     this.intervalId = null;
@@ -59,7 +62,7 @@ class IntervalManager {
     this.unsubscribeFrame = onAnimationFrame(() => {
       if (!this.Running || this.Destroyed) return;
       this.callback();
-    });
+    }, this.needsFrame);
   }
 
   // Stops the animation frame loop without destroying the manager

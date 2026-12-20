@@ -157,13 +157,15 @@ function setMotionTrack(uri: string, data: AudioAnalysisData | null) {
   motionTrack = { uri, model: data ? new TrackMotion(data) : null };
 }
 
+const anyKawarpRendering = (): boolean => {
+  for (const [key, kawarp] of KawarpMap) {
+    if (runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key)) return true;
+  }
+  return false;
+};
+
 onAnimationFrame((timestamp) => {
-  if (KawarpMap.size === 0) return;
-  let rendering = false;
-  KawarpMap.forEach((kawarp, key) => {
-    if (runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key)) rendering = true;
-  });
-  if (!rendering) return;
+  if (!anyKawarpRendering()) return;
 
   const reactive = isExperimentEnabled("musicReactiveBackground");
   if (reactive !== motionDriving) handOverClock(reactive);
@@ -191,7 +193,7 @@ onAnimationFrame((timestamp) => {
     if (kawarp.scale !== motionClock.scale) kawarp.scale = motionClock.scale;
     kawarp.renderFrame(motionClock.time);
   });
-});
+}, anyKawarpRendering);
 
 /**
  * Blur passes for the page background in the main window (the lyrics page, Cinema View

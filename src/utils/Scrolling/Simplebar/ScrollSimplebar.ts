@@ -73,4 +73,4 @@ new IntervalManager(Infinity, () => {
   if (LyricsContainer.classList.contains("hide-scrollbar") !== hide) {
     LyricsContainer.classList.toggle("hide-scrollbar", hide);
   }
-}).Start();
+}, () => !!PageContainer).Start();

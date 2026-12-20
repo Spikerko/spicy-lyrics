@@ -824,7 +824,7 @@ onAnimationFrame((timestamp) => {
   ctx.globalAlpha = ambientPrimed ? 0.3 : 1;
   ctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
   ambientPrimed = true;
-});
+}, () => !!mount && active);
 
 Global.Event.listen("page:open", () => void Refresh());
 Global.Event.listen("page:destroy", Unmount);

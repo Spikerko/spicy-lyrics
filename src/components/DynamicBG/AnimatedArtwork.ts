@@ -468,5 +468,5 @@ onAnimationFrame(() => {
     return;
   }
   followedKawarp = kawarp;
-});
+}, () => followedKawarp !== null || KawarpMap.has(PAGE_BACKGROUND_KEY));
 
