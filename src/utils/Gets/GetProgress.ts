@@ -47,6 +47,15 @@ let lastStateReading: {
   ReadAt: number;
   WasPlaying: boolean;
 } | null = null;
+// How far the player state sits from getPositionState (ms, state minus
+// getPositionState), measured at the moments getPositionState produced a fresh
+// value. The state is stamped when the player *command* is handled, not when
+// audio comes out, so after every seek or resume it settles at a different
+// constant offset from the audio (measured -130 to +250 ms) and holds it until
+// the next one. getPositionState tracks the audio within ~10 ms, so this gap is
+// the state's error. Valid for one state object only: Epoch is the identity of
+// the state it was measured against, and a new one starts the list over.
+let stateGap: { Epoch: string; Samples: number[] } | null = null;
 const syncTimings = [0.05, 0.1, 0.15, 0.75];
 let canSyncNonLocalTimestamp = SpotifyPlayer?.IsPlaying ? syncTimings.length : 0;
 // Forward lead (ms) added to every position to compensate for audio-output
@@ -88,6 +97,16 @@ const LOCAL_SOURCE_STALL_TIMEOUT = 500;
 // Requiring a run is what stops a source that moves once every few seconds
 // from causing that step each time it twitches.
 const LOCAL_SOURCE_RECOVERY_STREAK = 3;
+// Gap samples kept per state object, and how many are needed before the median
+// is trusted. One sample is noisy (sd ~80 ms), the median of a handful is not.
+const STATE_GAP_MAX_SAMPLES = 16;
+const STATE_GAP_MIN_SAMPLES = 3;
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
 
 function clampToTrack(position: number): number {
   const duration = SpotifyPlayer.GetDuration();
@@ -228,6 +247,28 @@ export const requestPositionSync = () => {
           const rawChangedSinceLastPoll = lastRawLocalSample !== sampled;
           lastRawLocalSample = sampled;
 
+          // Measure the state's error against getPositionState, whenever the
+          // latter has just produced a fresh value (so both describe the same
+          // instant). It is collected even while getPositionState is driving the
+          // clock, so a calibration is ready the moment the state has to take
+          // over. A new state object (any seek, resume or track change) may sit
+          // at a different offset, so it starts over.
+          const epoch = state ? `${state.timestamp}:${state.positionAsOfTimestamp}` : null;
+          if (epoch === null) {
+            stateGap = null;
+          } else {
+            if (stateGap?.Epoch !== epoch) stateGap = { Epoch: epoch, Samples: [] };
+            if (
+              isPlaying &&
+              rawChangedSinceLastPoll &&
+              Number.isFinite(stateReading) &&
+              Number.isFinite(sampled)
+            ) {
+              stateGap.Samples.push(stateReading - sampled);
+              if (stateGap.Samples.length > STATE_GAP_MAX_SAMPLES) stateGap.Samples.shift();
+            }
+          }
+
           // Decide which source drives the clock this poll.
           //
           // getPositionState is the audio-side truth when it moves, so it stays
@@ -299,14 +340,24 @@ export const requestPositionSync = () => {
           ) {
             // The state is live and self-extrapolating, so re-anchor every poll:
             // there is no stall to hold through, and holding would only add lag.
+            // Its absolute value is off by an amount that changes with every
+            // seek and resume, so take that off using the gap measured against
+            // getPositionState. Right after such an event no fresh
+            // getPositionState value has arrived yet, and the raw state is the
+            // best there is.
+            const gap =
+              stateGap && stateGap.Samples.length >= STATE_GAP_MIN_SAMPLES
+                ? median(stateGap.Samples)
+                : 0;
+            const corrected = stateReading - gap;
             lastLocalSample = {
-              Position: stateReading,
+              Position: corrected,
               SampledAt: sampledAt,
               TrackUri: trackUri,
             };
             return {
               StartedSyncAt: sampledAt,
-              Position: stateReading,
+              Position: corrected,
             };
           }
 
