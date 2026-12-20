@@ -555,16 +555,24 @@ function getLineSweep(lineEl: HTMLElement, words: SyllableLead[]): LineSweep | n
   if (kept && kept.Spans.length === words.length) return kept;
   const spans: (SweepSpan | null)[] = [];
   const tops: number[] = [];
+  // The row each word ends on, which for a flowed letter group is lower than where it starts.
+  const bottoms: number[] = [];
   let x = 0;
   let fontPx = 0;
   for (const word of words) {
     if (word.Dot) {
       spans.push(null);
       tops.push(0);
+      bottoms.push(0);
       continue;
     }
-    const width = word.HTMLElement.offsetWidth;
-    tops.push(word.HTMLElement.offsetTop);
+    // A letter group flowed into the line (.WrapFlow) has no box; its letters do.
+    const flowed = word.HTMLElement.classList.contains("WrapFlow") ? word.Letters : null;
+    const width = flowed
+      ? flowed.reduce((sum, letter) => sum + letter.HTMLElement.offsetWidth, 0)
+      : word.HTMLElement.offsetWidth;
+    tops.push((flowed ? flowed[0].HTMLElement : word.HTMLElement).offsetTop);
+    bottoms.push((flowed ? flowed[flowed.length - 1].HTMLElement : word.HTMLElement).offsetTop);
     let letterX: number[] | null = null;
     let letterW: number[] | null = null;
     if (word.LetterGroup && word.Letters) {
@@ -597,7 +605,7 @@ function getLineSweep(lineEl: HTMLElement, words: SyllableLead[]): LineSweep | n
   for (let i = 0; i < spans.length; i++) {
     const span = spans[i];
     if (!span) continue;
-    if (prev < 0 || tops[i] > tops[prev] + 1) {
+    if (prev < 0 || tops[i] > bottoms[prev] + 1) {
       span.RowStart = true;
       if (prev >= 0) spans[prev]!.RowEnd = true;
     }

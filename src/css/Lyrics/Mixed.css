@@ -503,6 +503,22 @@
   display: contents;
 }
 
+/* The same for a letter-split word wider than the row: its letters flow into the line,
+   so it breaks between them and what follows can share its last row. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .letterGroup.WrapFlow {
+  display: contents;
+}
+
+/* As below, no column-gap inside the word, and none for its empty trailing space. */
+#SpicyLyricsPage.SpicyRenderer .OppositeAligned .letterGroup.WrapFlow > :not(:first-child),
+#SpicyLyricsPage.SpicyRenderer .OppositeAligned .word-group > .letterGroup.WrapFlow:not(:first-child) > :first-child {
+  margin-inline-start: -0.32ch;
+}
+
+#SpicyLyricsPage.SpicyRenderer .OppositeAligned .letterGroup.WrapFlow::after {
+  display: none;
+}
+
 /* The space after a word's last syllable is not part of the word. Inside the group it
    counted toward the group's width, so a word that fills the row exactly wrapped its
    last syllable onto a new row. It sits outside the group instead, and the group is
