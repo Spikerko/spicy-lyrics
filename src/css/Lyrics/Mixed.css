@@ -1544,6 +1544,11 @@
   transform-origin: center center;
 }
 
+/* A space split off as its own letter would collapse to nothing as an inline-block. */
+#SpicyLyricsPage.SpicyRenderer.Exp_AnimatedUnderRows .LyricsContainer .LyricsContent .line .RomanizedRow.Timed .RomanizedLetter {
+  white-space: pre;
+}
+
 #SpicyLyricsPage.SpicyRenderer.Exp_AnimatedUnderRows .LyricsContainer .LyricsContent .line.Active .RomanizedRow.Timed :is(.RomanizedPiece:not(.HasLetters), .RomanizedLetter) {
   --gradient-alpha: 0.85;
   --gradient-alpha-end: 0.5;
