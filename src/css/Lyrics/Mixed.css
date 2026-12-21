@@ -519,6 +519,27 @@
   display: none;
 }
 
+/* A Latin word inside a flowed group moves to the next row whole. */
+#SpicyLyricsPage.SpicyRenderer .WrapFlow > .UnbrokenRun {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+#SpicyLyricsPage.SpicyRenderer .UnbrokenRun > * {
+  flex-shrink: 0;
+}
+
+/* The box hides neighbours from the .PartOfWord sibling rules above, so the pieces on
+   either side of its edges get their scaling origin here. */
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .UnbrokenRun:not(:first-child) > .PartOfWord:first-child,
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .UnbrokenRun + .PartOfWord {
+  transform-origin: center center;
+}
+
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .UnbrokenRun + :is(.word, .letterGroup):not(.PartOfWord) {
+  transform-origin: left center;
+}
+
 /* The space after a word's last syllable is not part of the word. Inside the group it
    counted toward the group's width, so a word that fills the row exactly wrapped its
    last syllable onto a new row. It sits outside the group instead, and the group is

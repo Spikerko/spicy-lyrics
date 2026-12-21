@@ -6,6 +6,8 @@
 // two pieces' joined width minus their separate widths, in em so it follows the
 // lyrics size.
 
+import { PiecesOf } from "./FlowWideWordGroups.ts";
+
 const REFERENCE_PX = 100;
 const MAX_KERN = 0.3;
 const widths = new Map<string, number>();
@@ -31,7 +33,7 @@ function fontOf(el: HTMLElement): string {
 }
 
 function lettersOf(group: Element): HTMLElement[] {
-  return Array.from(group.querySelectorAll<HTMLElement>(":scope > .letter"));
+  return PiecesOf(group).filter((piece) => piece.classList.contains("letter"));
 }
 
 // The pieces that sit side by side with nothing between them, in reading order.
@@ -39,14 +41,14 @@ function runsIn(root: HTMLElement): HTMLElement[][] {
   const runs: HTMLElement[][] = [];
   for (const group of root.querySelectorAll<HTMLElement>(".word-group")) {
     const run: HTMLElement[] = [];
-    for (const child of group.children) {
+    for (const child of PiecesOf(group)) {
       if (child.classList.contains("letterGroup")) run.push(...lettersOf(child));
-      else run.push(child as HTMLElement);
+      else run.push(child);
     }
     runs.push(run);
   }
   for (const group of root.querySelectorAll<HTMLElement>(".letterGroup")) {
-    if (!group.parentElement?.classList.contains("word-group")) runs.push(lettersOf(group));
+    if (!group.closest(".word-group")) runs.push(lettersOf(group));
   }
   return runs;
 }
