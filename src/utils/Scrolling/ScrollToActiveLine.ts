@@ -34,6 +34,7 @@ import {
   setBloomScrollDuration,
 } from "../Lyrics/LyricsVirtualizer.ts";
 import { IsScrollbarDragging } from "./Simplebar/ScrollSimplebar.ts";
+import { WatchMiddleClickScroll } from "./MiddleClickScroll.ts";
 import { IsBGLine, PickScrollLineIndex } from "./ScrollTarget.ts";
 import { OversizedLyricOffset, ResetOversizedLyricPages } from "./OversizedLyricPages.ts";
 
@@ -59,6 +60,7 @@ let smoothForceScrollQueued = false;
 let currentSimpleBarInstance: any | null = null;
 let wheelHandler: (() => void) | null = null;
 let touchMoveHandler: (() => void) | null = null;
+let middleClickScroll: ReturnType<typeof WatchMiddleClickScroll> | null = null;
 let scrollHandler: (() => void) | null = null;
 // --- END NEW ---
 
@@ -312,6 +314,11 @@ function LineAfter(
   return index >= 0 ? ({ ...Lines[index], _LineIndex: index } as EnhancedLyricsItem) : null;
 }
 
+// Hand scrolling that sends no events while it lasts, so it's polled.
+function IsHandHolding(): boolean {
+  return IsScrollbarDragging() || (middleClickScroll?.isScrolling() ?? false);
+}
+
 function handleUserScroll(ScrollSimplebar: any | null) {
   // Allow null
   if (!ScrollSimplebar) return; // Add null check
@@ -360,6 +367,13 @@ export function InitializeScrollEvents(ScrollSimplebar: any) {
     scrollElement.addEventListener("wheel", wheelHandler);
     scrollElement.addEventListener("touchmove", touchMoveHandler);
     scrollElement.addEventListener("scroll", scrollHandler, { passive: true });
+
+    middleClickScroll?.destroy();
+    // The popup lyrics live in their own window.
+    middleClickScroll = WatchMiddleClickScroll(
+      scrollElement,
+      scrollElement.ownerDocument.defaultView ?? window
+    );
   }
 }
 
@@ -539,7 +553,7 @@ function ScrollStaticLyrics(ScrollSimplebar: any) {
   // A seek takes the list back from a hand scroll, as it does for synced lyrics.
   if (wasDrasticPositionChange(lastStaticPosition, position)) lastUserScrollTime = 0;
   lastStaticPosition = position;
-  if (IsScrollbarDragging()) handleUserScroll(ScrollSimplebar);
+  if (IsHandHolding()) handleUserScroll(ScrollSimplebar);
 
   const target = lyricsCenterScrollTopAt(pace(position) * (lineCount - 1));
   if (target === null) return;
@@ -703,9 +717,9 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
 
   lastPosition = Position;
 
-  // A held scrollbar thumb is user scrolling too; without this the list slid
-  // out from under it on the next line change.
-  if (IsScrollbarDragging()) handleUserScroll(ScrollSimplebar);
+  // A held scrollbar thumb or a middle-click scroll is user scrolling too; without this
+  // the list slid out from under it on the next line change.
+  if (IsHandHolding()) handleUserScroll(ScrollSimplebar);
 
   if (isSmoothForceScrollQueued) {
     if (!allowForceScrolling) return;
@@ -981,6 +995,9 @@ export function CleanupScrollEvents() {
       scrollElement.removeEventListener("scroll", scrollHandler);
     }
   }
+
+  middleClickScroll?.destroy();
+  middleClickScroll = null;
 
   // Disconnect observer
   lyricsContentObserver?.disconnect();
