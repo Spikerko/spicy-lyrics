@@ -58,8 +58,7 @@ aside video,
 
 .main-nowPlayingView-coverArtContainer:has(video),
 .main-nowPlayingView-coverArtContainer:has(.main-nowPlayingView-canvasVisualEnhancement img),
-div:has(> [data-testid="track-visual-enhancement"]):has(video),
-div:has(> [data-testid="track-visual-enhancement"] + * img) {
+div[data-sl-canvas-cover] {
   margin-top: 25px !important;
 }
 
@@ -112,23 +111,10 @@ div.UUydeXMsXVZofB0YAOgm:has(.main-trackInfo-container)::before,
 div.main-nowPlayingView-contextItemInfo:has(.main-trackInfo-container)::before,
 div.UUydeXMsXVZofB0YAOgm:has(.main-trackInfo-container)::after,
 div.main-nowPlayingView-contextItemInfo:has(.main-trackInfo-container)::after,
-/* Everything under the visual enhancement's parent, reached through the
-   enhancement and its following siblings rather than div:has(> …): an ancestor
-   :has() with a featureless subject made Blink restyle the whole document on
-   any DOM change. The enhancement is its parent's first child.
-   Only wrappers of a Canvas (video, or the image Canvas variant) lose their
-   overlays. Matching any img also caught the album cover, whose pseudo-elements
-   themes build on (e.g. Spotify Spice's vinyl record). */
-:is(.main-nowPlayingView-nowPlayingWidget, .NowPlayingView, aside) :is(.main-nowPlayingView-coverArtVisualEnhancement ~ *, .main-nowPlayingView-coverArtVisualEnhancement *, .main-nowPlayingView-coverArtVisualEnhancement ~ * *):not(.main-nowPlayingView-coverArtVisualEnhancement):is(:has(video, .main-nowPlayingView-canvasVisualEnhancement img), .main-nowPlayingView-canvasVisualEnhancement:has(img), .main-nowPlayingView-canvasVisualEnhancement :has(img)):not(.main-image-image.cover-art-image)::before,
-:is(.main-nowPlayingView-nowPlayingWidget, .NowPlayingView, aside) :is(.main-nowPlayingView-coverArtVisualEnhancement ~ *, .main-nowPlayingView-coverArtVisualEnhancement *, .main-nowPlayingView-coverArtVisualEnhancement ~ * *):not(.main-nowPlayingView-coverArtVisualEnhancement):is(:has(video, .main-nowPlayingView-canvasVisualEnhancement img), .main-nowPlayingView-canvasVisualEnhancement:has(img), .main-nowPlayingView-canvasVisualEnhancement :has(img)):not(.main-image-image.cover-art-image)::after,
-/* Same reach from the stable test id: Spotify 1.3.x paints its dark canvas
-   gradients here, which cut a hard edge across the dynamic background. The
-   Canvas container is the enhancement's next sibling, while the album cover is
-   inside the enhancement, so there only a video counts. */
-:is(.NowPlayingView, aside) :is([data-testid="track-visual-enhancement"] ~ *, [data-testid="track-visual-enhancement"] ~ * *):has(video, img)::before,
-:is(.NowPlayingView, aside) :is([data-testid="track-visual-enhancement"] ~ *, [data-testid="track-visual-enhancement"] ~ * *):has(video, img)::after,
-:is(.NowPlayingView, aside) [data-testid="track-visual-enhancement"] *:has(video)::before,
-:is(.NowPlayingView, aside) [data-testid="track-visual-enhancement"] *:has(video)::after {
+/* A Canvas's wrappers. npvCanvasMarks.ts tags them: matched here by shape, their
+   featureless :has() was tried against every element in the app on each restyle. */
+[data-sl-canvas-wrapper]::before,
+[data-sl-canvas-wrapper]::after {
   display: none !important;
 }
 

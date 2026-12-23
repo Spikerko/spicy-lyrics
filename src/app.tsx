@@ -73,6 +73,7 @@ import "./css/GroupedViewControls.css";
 import { showUpdatedDialog } from "./components/ReactComponents/UpdateDialog.tsx";
 import { IsPIP, OpenPopupLyrics, ClosePopupLyrics } from "./components/Utils/PopupLyrics.ts";
 import { GetNPVCardElement, GetNPVElement, GetNPVObserverRoot, initNPVLyrics } from "./components/Utils/NPVLyrics.ts";
+import { syncNPVCanvasMarks } from "./utils/npvCanvasMarks.ts";
 import ReactDOM from "react-dom/client";
 import { runThemeMatcher } from "./utils/themeMatcher.ts";
 import { guardSpicetifyScrollingFix } from "./utils/scrollFixGuard.ts";
@@ -550,7 +551,8 @@ async function main() {
           if (mutation.type === "attributes") {
             const name = mutation.attributeName;
             if (name !== "src" && name !== "class" && name !== "inert" &&
-              name !== "aria-hidden" && name !== "hidden" && name !== "aria-label") return false;
+              name !== "aria-hidden" && name !== "hidden" && name !== "aria-label" &&
+              name !== "data-testid") return false;
           } else if (mutation.type !== "childList") {
             return false;
           }
@@ -565,8 +567,9 @@ async function main() {
         });
 
         if (!shouldReapply) return;
-        // Before the debounce below: the flags move the layout, so they land before
-        // the panel's change is painted rather than a frame or more after it.
+        // Before the debounce below: the flags and Canvas marks move the layout, so they
+        // land before the panel's change is painted rather than a frame or more after it.
+        syncNPVCanvasMarks(sidebar);
         syncNPVFlags();
         scheduleNowPlayingBarDynamicBackgroundApply();
       });
@@ -582,8 +585,10 @@ async function main() {
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ["src", "class", "inert", "aria-hidden", "hidden", "aria-label"],
+        attributeFilter: ["src", "class", "inert", "aria-hidden", "hidden", "aria-label", "data-testid"],
       });
+      // A panel already on screen may not mutate again for a while.
+      syncNPVCanvasMarks(sidebar);
     };
 
     // CSS gates on this body class rather than body:has(aside.spicy-dynamic-bg-in-this),
@@ -671,7 +676,8 @@ async function main() {
 
         // On 1.3.x the NPV observer root is found through the panel, which
         // can mount after startup; pick it up here and apply once it exists.
-        if (!nowPlayingBarObserver) {
+        // A replaced sidebar leaves the old observer watching a detached node.
+        if (!nowPlayingBarObserver || !nowPlayingBarObservedRoot?.isConnected) {
           startNowPlayingBarObserver();
           if (nowPlayingBarObserver) scheduleNowPlayingBarDynamicBackgroundApply();
         }
