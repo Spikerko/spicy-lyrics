@@ -1114,6 +1114,8 @@ $lineHoverBackground.listen((v) => {
 $duetLinePadding.listen((v) => {
   if (!PageContainer) return;
   PageContainer.classList.toggle("DuetLinePadding", v);
+  lyricsSizeChanged(1);
+  ResetLastLine();
 });
 
 $creditsFollowLastLine.listen((v) => {
@@ -1131,15 +1133,26 @@ function applyFontClasses(elem: HTMLElement) {
   elem.classList.toggle("UseSpicyFont", !custom && !$skipSpicyFont.get());
 }
 
-$skipSpicyFont.listen(() => {
-  if (PageContainer) applyFontClasses(PageContainer);
-});
-$customFontFamily.listen(() => {
-  if (PageContainer) applyFontClasses(PageContainer);
-});
-$customFont.listen(() => {
-  if (PageContainer) applyFontClasses(PageContainer);
-});
+// Another font sets the text wider or narrower, like a weight change.
+function lyricsFontChanged() {
+  if (!PageContainer) return;
+  applyFontClasses(PageContainer);
+  lyricsSizeChanged(1);
+  ResetLastLine();
+  // That measured the fallback if the font is still loading. In the popup the page is in
+  // another document, which loads its own.
+  const { fonts } = PageContainer.ownerDocument;
+  if (fonts.status !== "loading") return;
+  void fonts.ready.then(() => {
+    if (!PageContainer) return;
+    lyricsSizeChanged(1);
+    ResetLastLine();
+  });
+}
+
+$skipSpicyFont.listen(lyricsFontChanged);
+$customFontFamily.listen(lyricsFontChanged);
+$customFont.listen(lyricsFontChanged);
 
 // Purely a CSS gate — NowBar.ts handles rebuilding the band itself.
 $showVolumeSlider.listen((v) => {

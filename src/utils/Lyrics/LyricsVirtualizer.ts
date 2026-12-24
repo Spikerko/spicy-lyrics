@@ -479,9 +479,10 @@ class LyricsVirtualizer {
     this._remeasureVisible();
   }
 
-  // Lyrics Size changed; the new size is already on the page. Rows off screen can't
-  // be measured, so their cached text height is scaled instead, which keeps the
-  // list's total height and the rows' starts close until each one next mounts.
+  // Lyrics Size, or anything else that changes how wide the text or its room is,
+  // changed; the new look is already on the page. Rows off screen can't be measured,
+  // so their cached text height is scaled instead, which keeps the list's total
+  // height and the rows' starts close until each one next mounts.
   lyricsSizeChanged(ratio: number): void {
     const v = this._virtualizer;
     if (!v) return;
@@ -508,6 +509,9 @@ class LyricsVirtualizer {
         if (wrapper) wrapper.style.paddingBottom = `${gap}px`;
       }
     }
+    // A word may now be too wide for its row, or fit it again. Rows off screen are
+    // judged when they next mount.
+    if (this._virtualContainer) FlowWideWordGroups(this._virtualContainer);
     this._remeasureVisible();
   }
 

@@ -6,7 +6,7 @@
 // two pieces' joined width minus their separate widths, in em so it follows the
 // lyrics size.
 
-import { PiecesOf } from "./FlowWideWordGroups.ts";
+import { FlowWideWordGroups, PiecesOf } from "./FlowWideWordGroups.ts";
 
 const REFERENCE_PX = 100;
 const MAX_KERN = 0.3;
@@ -63,12 +63,19 @@ export const KernSyllableSeams = (root: HTMLElement) => {
   // A font still loading measures as its fallback; wait for it once.
   const fonts = new Set<string>();
   for (const run of runs) for (const piece of run) fonts.add(fontOf(piece));
-  const unloaded = [...fonts].filter((font) => !document.fonts.check(font));
+  // The canvas measures with this document's fonts; in the popup the rows use their own's.
+  const unloaded = [...new Set([document.fonts, root.ownerDocument.fonts])].flatMap((set) =>
+    [...fonts].filter((font) => !set.check(font)).map((font) => () => set.load(font))
+  );
   if (unloaded.length > 0 && !pendingFonts.has(root)) {
     pendingFonts.add(root);
-    Promise.all(unloaded.map((font) => document.fonts.load(font)))
+    Promise.all(unloaded.map((load) => load()))
       .catch(() => {})
-      .then(() => KernSyllableSeams(root));
+      .then(() => {
+        KernSyllableSeams(root);
+        // Which words are too wide for their row was judged in the fallback font too.
+        if (root.isConnected) FlowWideWordGroups(root);
+      });
     return;
   }
 
