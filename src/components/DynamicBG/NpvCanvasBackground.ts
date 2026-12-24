@@ -2,6 +2,7 @@ import type Kawarp from "@kawarp/core";
 import type { KawarpVideoOptions } from "@kawarp/core";
 import { isExperimentEnabled } from "../../utils/experiments.ts";
 import { onAnimationFrame } from "../../utils/AnimationFrameLoop.ts";
+import { SpotifyPlayer } from "../Global/SpotifyPlayer.ts";
 import Logger from "../../utils/Logger.ts";
 import ApplyDynamicBackground, { KawarpMap } from "./dynamicBackground.ts";
 
@@ -133,4 +134,7 @@ onAnimationFrame((timestamp) => {
     return;
   }
   followedKawarp = kawarp;
-}, () => followedKawarp !== null || KawarpMap.has(NPV_KAWARP_KEY));
+},
+  // Paused, a video starts or stops being followed only along with something that wakes the loop.
+  () => SpotifyPlayer.IsPlaying && (followedKawarp !== null || KawarpMap.has(NPV_KAWARP_KEY))
+);

@@ -126,9 +126,11 @@ const loop = (timestamp: number) => {
 };
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Frames keep coming until then, whatever the subscribers say (see keepAwake). */
+let awakeUntil = 0;
 
 const hasWork = (): boolean => {
-  if (pending.size > 0) return true;
+  if (pending.size > 0 || performance.now() < awakeUntil) return true;
   // The popup can go on showing with the main window minimised, where neither a frame
   // nor a timer would arrive in time to wake the loop.
   if (popupWindow()) return true;
@@ -192,4 +194,16 @@ export function requestCappedFrame(callback: FrameCallback): number {
 
 export function cancelCappedFrame(id: number): void {
   pending.delete(id);
+}
+
+/** Longest a change takes to come to rest: the slowest lyric springs, and the background's ease. */
+export const SETTLE_MS = 3000;
+
+/**
+ * Keep every subscriber running for at least `ms` more. For a change that `needsFrame`
+ * can't see coming, or that takes a few frames to settle while the music is paused.
+ */
+export function keepAwake(ms: number = SETTLE_MS): void {
+  awakeUntil = Math.max(awakeUntil, performance.now() + ms);
+  wake();
 }

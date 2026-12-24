@@ -21,6 +21,7 @@ import {
   setEarlySungBefore,
 } from "../Lyrics/lyrics.ts";
 import { createTooltip } from "../tooltip.ts";
+import { keepAwake } from "../AnimationFrameLoop.ts";
 import { ScrollIntoCenterViewCSS } from "../ScrollIntoView/Center.ts";
 import { ScrollIntoTopViewCSS } from "../ScrollIntoView/Top.ts";
 import {
@@ -953,10 +954,12 @@ export function ScrollToActiveLine(ScrollSimplebar: any) {
 // Function to queue a force scroll for the next frame
 export function QueueForceScroll() {
   forceScrollQueued = true;
+  keepAwake();
 }
 
 export function QueueSmoothForceScroll() {
   smoothForceScrollQueued = true;
+  keepAwake();
 }
 
 export function ResetLastLine() {

@@ -62,15 +62,17 @@ export function IsScrollbarDragging(): boolean {
   return ScrollSimplebar?.el?.classList.contains("simplebar-dragging") ?? false;
 }
 
-new IntervalManager(Infinity, () => {
+// On a timer rather than on every frame, so that watching the mouse doesn't keep the window
+// producing frames while the music is paused.
+new IntervalManager(0.1, () => {
   if (!PageContainer) return;
   const LyricsContainer = PageContainer.querySelector<HTMLElement>(
     ".LyricsContainer .LyricsContent"
   );
   if (!LyricsContainer || !ScrollSimplebar) return;
   const hide = !IsMouseInLyricsPage && !IsScrollbarDragging();
-  // Unguarded add/remove would queue a MutationObserver record every frame.
+  // Unguarded add/remove would queue a MutationObserver record every time.
   if (LyricsContainer.classList.contains("hide-scrollbar") !== hide) {
     LyricsContainer.classList.toggle("hide-scrollbar", hide);
   }
-}, () => !!PageContainer).Start();
+}).Start();

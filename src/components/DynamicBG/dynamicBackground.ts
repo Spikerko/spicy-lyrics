@@ -14,7 +14,7 @@ import Kawarp, { type KawarpOptions } from "@kawarp/core";
 import { BackgroundAnimationController, type AudioAnalysisData } from "./BackgroundAnimationController.ts";
 import { getDynamicAudioAnalysis } from "../../utils/audioAnalysis.ts";
 import Logger from "../../utils/Logger.ts";
-import { onAnimationFrame } from "../../utils/AnimationFrameLoop.ts";
+import { keepAwake, onAnimationFrame } from "../../utils/AnimationFrameLoop.ts";
 import { MotionClock, TrackMotion } from "./BackgroundMotion.ts";
 
 const dynamicBgLogger = new Logger("Dynamic Background");
@@ -34,7 +34,10 @@ export const KawarpOptionsStatic: KawarpOptions = {
   scale: 1,
 }
 
-const PAUSED_SPEED = 0.1;
+/** Reduced motion and a calm hold a playing background at this. Paused, it stops. */
+const DRIFT_SPEED = 0.1;
+/** Slower than this and there's nothing left to see moving. */
+const STILL_SPEED = 0.01;
 let calm = false;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -85,6 +88,8 @@ const suspendedKawarpKeys = new Set<HTMLElement | string>();
 export function SetKawarpSuspended(key: HTMLElement | string, suspended: boolean) {
   if (suspended) suspendedKawarpKeys.add(key);
   else suspendedKawarpKeys.delete(key);
+  // Paused, nothing else would ask for the frame that shows it again.
+  if (!suspended) keepAwake();
   const kawarp = KawarpMap.get(key);
   // Speed changes skip a suspended instance; it catches up here.
   if (kawarp && !suspended) applyAnimationSpeed(kawarp);
@@ -106,8 +111,13 @@ let motionTrack: { uri: string; model: TrackMotion | null } | null = null;
 let lastMotionFrame: number | null = null;
 let motionDriving = false;
 
-/** Kawarp's private clock fields; plain fields, read only to hand the clock over without a jump. */
-type KawarpClock = { accumulatedTime: number; lastFrameTime: number };
+/** Kawarp's private clock and fade; plain fields, for handing the clock over and telling when it's still. */
+type KawarpClock = {
+  accumulatedTime: number;
+  lastFrameTime: number;
+  _animationSpeed: number;
+  isTransitioning: boolean;
+};
 
 function handOverClock(toMotion: boolean) {
   motionDriving = toMotion;
@@ -142,7 +152,7 @@ export function getBackgroundMotionState() {
     follow,
     instances: [...KawarpMap].map(([key, kawarp]) => ({
       key: typeof key === "string" ? key : key.id || key.className,
-      rendering: runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key),
+      rendering: isKawarpRendering(kawarp, key),
       inPopup: kawarpCanvases.get(kawarp)?.ownerDocument !== document,
       blurPasses: kawarp.blurPasses,
       followsVideo: !!(kawarp as unknown as { video?: unknown }).video,
@@ -157,15 +167,36 @@ function setMotionTrack(uri: string, data: AudioAnalysisData | null) {
   motionTrack = { uri, model: data ? new TrackMotion(data) : null };
 }
 
+const isKawarpRendering = (kawarp: Kawarp, key: HTMLElement | string): boolean =>
+  runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key);
+
 const anyKawarpRendering = (): boolean => {
   for (const [key, kawarp] of KawarpMap) {
-    if (runningKawarps.has(kawarp) && !suspendedKawarpKeys.has(key)) return true;
+    if (isKawarpRendering(kawarp, key)) return true;
   }
   return false;
 };
 
+/** Paused, a background is done once it has eased to a stop and no cover is fading in. */
+const anyKawarpMoving = (): boolean => {
+  for (const [key, kawarp] of KawarpMap) {
+    if (!isKawarpRendering(kawarp, key)) continue;
+    const clock = kawarp as unknown as KawarpClock;
+    const speed = motionDriving ? motionClock.rate : clock._animationSpeed;
+    if (SpotifyPlayer.IsPlaying || clock.isTransitioning || speed > STILL_SPEED) return true;
+  }
+  return false;
+};
+
+// A longer gap than this means the loop slept or the window was hidden. Kawarp's own clock
+// would run through all of it on the next frame, and the picture would jump.
+const CLOCK_GAP_MS = 250;
+let lastKawarpFrame = 0;
+
 onAnimationFrame((timestamp) => {
   if (!anyKawarpRendering()) return;
+  const resumed = timestamp - lastKawarpFrame > CLOCK_GAP_MS;
+  lastKawarpFrame = timestamp;
 
   const reactive = isExperimentEnabled("musicReactiveBackground");
   if (reactive !== motionDriving) handOverClock(reactive);
@@ -183,7 +214,8 @@ onAnimationFrame((timestamp) => {
   }
 
   KawarpMap.forEach((kawarp, key) => {
-    if (!runningKawarps.has(kawarp) || suspendedKawarpKeys.has(key)) return;
+    if (!isKawarpRendering(kawarp, key)) return;
+    if (resumed) (kawarp as unknown as KawarpClock).lastFrameTime = performance.now();
     // A no-op unless the pass count changes (the page moving into or out of the popup).
     kawarp.blurPasses = blurPassesFor(kawarp, key, reactive);
     if (!reactive) {
@@ -193,7 +225,7 @@ onAnimationFrame((timestamp) => {
     if (kawarp.scale !== motionClock.scale) kawarp.scale = motionClock.scale;
     kawarp.renderFrame(motionClock.time);
   });
-}, anyKawarpRendering);
+}, anyKawarpMoving);
 
 /**
  * Blur passes for the page background in the main window (the lyrics page, Cinema View
@@ -572,6 +604,8 @@ function onCanvasLoaded(host: HTMLElement, key: string, canvas: HTMLElement, kaw
   // Disposed or replaced (page closed, NPV cleanup, style switch) while loading.
   if (KawarpMap.get(key) !== kawarp) return;
   startKawarp(kawarp);
+  // Paused, the new image still has to be drawn.
+  keepAwake();
   if (!canvas.classList.contains("is-pending")) return;
   revealLayer(host, canvas);
   if (fadesInWithCss(key)) kawarp.setOptions({ transitionDuration: KawarpTransitionDuration });
@@ -621,6 +655,8 @@ async function applyKawarpBackground(host: HTMLElement, key: string, track: Trac
   // An instance whose canvas is gone would otherwise be overwritten here and
   // keep rendering forever.
   KawarpMap.get(key)?.dispose();
+  // Spotify can start up paused, with no pause event to stop the drift.
+  if (!SpotifyPlayer.IsPlaying) currentSpeed = 0;
 
   const kawarp = new Kawarp(canvas, {
     ...KawarpOptionsStatic,
@@ -871,7 +907,7 @@ Global.Event.listen("page:open", () => applyBackgroundBlur($backgroundBlur.get()
 // ─── Animation speed ─────────────────────────────────────────────────────────
 
 /** Last speed handed to the instances; new ones start at it. Kawarp eases between values itself. */
-let currentSpeed = KawarpOptionsStatic.animationSpeed ?? PAUSED_SPEED;
+let currentSpeed = KawarpOptionsStatic.animationSpeed ?? DRIFT_SPEED;
 
 /** The speed each instance was last handed, so an unchanged one isn't sent again on every tick. */
 const appliedSpeeds = new WeakMap<Kawarp, number>();
@@ -883,8 +919,10 @@ function applyAnimationSpeed(kawarp: Kawarp) {
 }
 
 function setAnimationSpeed(speed: number) {
-  // Reduced motion and a calm keep the full-page background at its slow paused drift.
-  currentSpeed = reducedMotion.matches || calm ? Math.min(speed, PAUSED_SPEED) : speed;
+  // Reduced motion and a calm keep the full-page background at a slow drift.
+  currentSpeed = reducedMotion.matches || calm ? Math.min(speed, DRIFT_SPEED) : speed;
+  // An answer for the song can still arrive after a pause.
+  if (!SpotifyPlayer.IsPlaying) currentSpeed = 0;
   // A suspended instance isn't drawn; SetKawarpSuspended brings it up to speed when it resumes.
   KawarpMap.forEach((kawarp, key) => {
     if (!suspendedKawarpKeys.has(key)) applyAnimationSpeed(kawarp);
@@ -937,17 +975,15 @@ Global.Event.listen("playback:songchange", () => {
   }
 });
 
-Global.Event.listen("playback:playpause", (e: { data?: { isPaused?: boolean } }) => {
-  setAnimationSpeed(e?.data?.isPaused ? PAUSED_SPEED : 1);
-});
+Global.Event.listen("playback:playpause", () => setAnimationSpeed(1));
 
-reducedMotion.addEventListener("change", () => setAnimationSpeed(SpotifyPlayer.IsPlaying ? 1 : PAUSED_SPEED));
+reducedMotion.addEventListener("change", () => setAnimationSpeed(1));
 
 // Something is about to block the main thread for a moment (a third-party frame loading
 // in Spotify's own renderer). A slow drift hides the dropped frames; full motion shows them.
 Global.Event.listen("background:calm", (on: boolean) => {
   calm = on;
-  setAnimationSpeed(SpotifyPlayer.IsPlaying ? 1 : PAUSED_SPEED);
+  setAnimationSpeed(1);
 });
 
 Global.Event.listen("playback:progress", async () => {

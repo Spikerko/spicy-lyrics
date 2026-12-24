@@ -468,5 +468,8 @@ onAnimationFrame(() => {
     return;
   }
   followedKawarp = kawarp;
-}, () => followedKawarp !== null || KawarpMap.has(PAGE_BACKGROUND_KEY));
+},
+  // Paused, a video starts or stops being followed only along with something that wakes the loop.
+  () => SpotifyPlayer.IsPlaying && (followedKawarp !== null || KawarpMap.has(PAGE_BACKGROUND_KEY))
+);
 

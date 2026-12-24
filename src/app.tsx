@@ -863,7 +863,8 @@ async function main() {
           ScrollToActiveLine(ScrollSimplebar);
         }
       },
-      () => !!ScrollSimplebar
+      // Paused, only a seek or a queued scroll moves the list, and both keep the loop awake.
+      () => !!ScrollSimplebar && SpotifyPlayer.IsPlaying
     ).Start();
 
     interface Location {
@@ -976,13 +977,16 @@ async function main() {
       },
     }); */
 
+    // Repeat and shuffle have no event. On a timer rather than on every frame, so that watching
+    // two buttons doesn't keep the window producing frames while the music is paused.
+    const BUTTON_POLL_S = 0.1;
     {
       type LoopType = "context" | "track" | "none";
       let lastLoopType: LoopType | null = null;
       // These interval managers are intentionally not stored in variables that are used elsewhere
       // They are self-running background processes that continue to run throughout the app lifecycle
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      new IntervalManager(Infinity, () => {
+      new IntervalManager(BUTTON_POLL_S, () => {
         const LoopState = Spicetify.Player.getRepeat();
         const LoopType: LoopType = LoopState === 1 ? "context" : LoopState === 2 ? "track" : "none";
         SpotifyPlayer.LoopType = LoopType;
@@ -990,14 +994,14 @@ async function main() {
           Global.Event.evoke("playback:loop", LoopType);
         }
         lastLoopType = LoopType;
-      }, () => !!PageContainer).Start();
+      }).Start();
     }
 
     {
       type ShuffleType = "smart" | "normal" | "none";
       let lastShuffleType: ShuffleType | null = null;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      new IntervalManager(Infinity, () => {
+      new IntervalManager(BUTTON_POLL_S, () => {
         const ShuffleType: ShuffleType = (Spicetify.Player as any).origin._state.smartShuffle
           ? "smart"
           : (Spicetify.Player as any).origin._state.shuffle
@@ -1008,7 +1012,7 @@ async function main() {
           Global.Event.evoke("playback:shuffle", ShuffleType);
         }
         lastShuffleType = ShuffleType;
-      }, () => !!PageContainer).Start();
+      }).Start();
     }
 
     {

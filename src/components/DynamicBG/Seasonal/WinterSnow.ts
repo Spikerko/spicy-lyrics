@@ -136,10 +136,10 @@ function updateMusic(dt: number, timestamp: number): number {
 
   music.energy = approach(music.energy, loudness, 4, dt);
   const pace = reacts ? 0.75 + 0.7 * music.energy : 1;
-  music.speed = approach(music.speed, playing ? pace : 0.15, 3, dt);
+  music.speed = approach(music.speed, playing ? pace : 0, 3, dt);
 
   const gust = Math.sin(timestamp * 0.00009) * (reacts ? 10 + 45 * music.energy : 15);
-  music.wind = approach(music.wind, playing ? gust : 0, 1, dt);
+  music.wind = approach(music.wind, playing ? gust : 0, playing ? 1 : 3, dt);
 
   return music.speed + (playing ? 0.25 * beatPulse : 0);
 }
@@ -411,6 +411,8 @@ class SnowLayer {
   private frostTimer: ReturnType<typeof setTimeout> | null = null;
   private frostDrawn = false;
   rendering = false;
+  /** Flakes are still fading in or out. */
+  fading = false;
 
   constructor(host: HTMLElement, textRegion: TextRegion) {
     this.host = host;
@@ -514,6 +516,7 @@ class SnowLayer {
     const fade = this.flakes.length === 0 ? 1 : 0;
     this.flakeCount = count;
     while (this.flakes.length < count) this.flakes.push(this.makeFlake(true, fade));
+    this.fading = true;
   }
 
   redrawFrost() {
@@ -572,10 +575,12 @@ class SnowLayer {
     if (gl && this.glData.length < this.flakes.length * 4) this.glData = new Float32Array(this.flakes.length * 8);
     const data = this.glData;
     let drawn = 0;
+    this.fading = false;
     const fadeStep = dt / FLAKE_FADE_S;
     for (let i = 0; i < this.flakes.length; i++) {
       const flake = this.flakes[i];
       flake.fade = clamp01(flake.fade + (i < this.flakeCount ? fadeStep : -fadeStep));
+      if (flake.fade !== (i < this.flakeCount ? 1 : 0)) this.fading = true;
       flake.y += flake.fallSpeed * speed * dt;
       flake.x += music.wind * (0.4 + 0.6 * flake.depth) * dt;
       flake.swayPhase += flake.swaySpeed * speed * dt;
@@ -694,6 +699,13 @@ export function UpdateWinterSnow() {
   syncLoop();
 }
 
+/** Paused, the flakes ease to a stop in mid-air, and then there's nothing new to draw. */
+function isMoving(): boolean {
+  const drawn = layers().filter((l) => l.rendering);
+  if (drawn.length === 0) return false;
+  return SpotifyPlayer.IsPlaying || music.speed > 0.01 || Math.abs(music.wind) > 0.5 || drawn.some((l) => l.fading);
+}
+
 let snowing = false;
 let stopFrames: (() => void) | null = null;
 let upkeepTimer: ReturnType<typeof setInterval> | null = null;
@@ -727,7 +739,7 @@ function syncLoop() {
   const drawing = layers().some((l) => l.rendering);
   if (drawing && !stopFrames) {
     lastTimestamp = 0;
-    stopFrames = onAnimationFrame(frame);
+    stopFrames = onAnimationFrame(frame, isMoving);
   } else if (!drawing && stopFrames) {
     stopFrames();
     stopFrames = null;

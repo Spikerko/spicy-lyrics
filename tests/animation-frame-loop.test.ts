@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 const queue: ((timestamp: number) => void)[] = [];
 Object.assign(globalThis, {
-  window: {},
+  window: globalThis,
   Spicetify: { LocalStorage: { get: () => null, set: () => {} } },
   requestAnimationFrame: (callback: (timestamp: number) => void) => queue.push(callback),
 });
@@ -38,5 +38,19 @@ test("the loop stops asking for frames while nothing has work, and picks up agai
   expect(queue.length).toBe(1);
   frames(2);
   expect(fired).toBe(true);
+  expect(queue.length).toBe(0);
+});
+
+test("keepAwake keeps the frames coming with nothing to draw, then lets the loop sleep", async () => {
+  const { keepAwake } = await import("../src/utils/AnimationFrameLoop.ts");
+  frames(2);
+  expect(queue.length).toBe(0);
+
+  keepAwake(60);
+  frames(3);
+  expect(queue.length).toBe(1);
+
+  await Bun.sleep(80);
+  frames(2);
   expect(queue.length).toBe(0);
 });

@@ -5,7 +5,7 @@ import { SpotifyPlayer } from "../../components/Global/SpotifyPlayer.ts";
 import { Lyrics } from "./Animator/Main.ts";
 import { PageContainer } from "../../components/Pages/PageView.ts";
 import { Maid } from "../../modules/Maid.ts";
-import { onAnimationFrame } from "../AnimationFrameLoop.ts";
+import { keepAwake, onAnimationFrame } from "../AnimationFrameLoop.ts";
 
 export const ScrollingIntervalTime = Infinity;
 
@@ -195,6 +195,9 @@ const logLyric = (lyric: string) => {
   lastLyric = lyric;
 }
  */
+/** Where the lyrics were last animated to. */
+let animatedPosition = -1;
+
 const LyricsInterval = () => {
   /* { // Logging Line part
     const currentLyrics = storage.get("currentLyricsData") as string;
@@ -238,12 +241,49 @@ const LyricsInterval = () => {
 
   if ($lyricsContainerExists.get()) {
     const progress = SpotifyPlayer.GetPosition();
+    // Every move leaves springs to settle, so after a pause or a paused seek the frames run on.
+    if (progress !== animatedPosition) keepAwake();
+    animatedPosition = progress;
     Lyrics.TimeSetter(progress);
     Lyrics.Animate(progress);
   }
 };
 
-onAnimationFrame(LyricsInterval, () => !!$lyricsContainerExists.get());
+// Paused and settled, the lyrics stand still. The position is checked as well as the play state,
+// so a paused seek, or a play event that never came, still gets the lyrics moving.
+onAnimationFrame(
+  LyricsInterval,
+  () =>
+    !!$lyricsContainerExists.get() &&
+    (SpotifyPlayer.IsPlaying || SpotifyPlayer.GetPosition() !== animatedPosition)
+);
+
+// While paused, these change what's on screen without the position moving.
+for (const event of [
+  "playback:playpause",
+  "playback:songchange",
+  "song:seek",
+  "lyrics:apply",
+  "page:open",
+  "fullscreen:open",
+  "fullscreen:exit",
+  "compact-mode:enable",
+  "compact-mode:disable",
+  "nowbar:open",
+  "nowbar:close",
+  "nowbar:side-swap:after",
+  "canvas-stage:change",
+  "motion-artwork:verdict",
+  "view-switch:changed",
+]) {
+  Global.Event.listen(event, () => keepAwake());
+}
+$lyricsContainerExists.listen(() => keepAwake());
+
+// Scrolling mounts lines that haven't been animated yet, and a click or a key can change a setting.
+for (const type of ["scroll", "wheel", "pointerdown", "pointerup", "keydown", "resize"]) {
+  window.addEventListener(type, () => PageContainer && keepAwake(), { capture: true, passive: true });
+}
 
 // Define proper types for event listener variables
 let LinesEvListenerMaid: Maid | null = null;

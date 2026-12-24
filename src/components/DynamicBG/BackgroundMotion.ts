@@ -20,7 +20,7 @@ import type { AudioAnalysisData } from "./BackgroundAnimationController.ts";
 
 /**
  * One dial for how strongly the background moves while playing: it multiplies the flow
- * rate and the zoom. 1 is the baseline the constants below were tuned at. The paused
+ * rate and the zoom. 1 is the baseline the constants below were tuned at. The slow
  * drift is never scaled.
  */
 export const MOTION_INTENSITY = 1.5;
@@ -28,8 +28,8 @@ export const MOTION_INTENSITY = 1.5;
 /** Flow rate (Kawarp time per second) at the track's quietest and loudest. */
 const RATE_QUIET = 0.66;
 const RATE_LOUD = 2.76;
-/** Flow rate while paused, and the most reduced motion ever allows. */
-export const PAUSED_RATE = 0.1;
+/** The slowest flow while music plays, and the most reduced motion ever allows. Paused, it stops. */
+export const DRIFT_RATE = 0.1;
 /** Flow rate with no analysis to follow (local files, podcasts, a failed fetch). */
 const RATE_UNANALYZED = 1.44;
 /** Energy assumed with no analysis, which the real one eases away from once it arrives. */
@@ -207,6 +207,8 @@ export class MotionClock {
   energy = NEUTRAL_ENERGY;
   /** 1 while playing with motion allowed, 0 paused or under reduced motion; eased. */
   play = 0;
+  /** 1 while playing, 0 paused; eased. Paused, even the slow drift comes to a stop. */
+  drift = 0;
   /** 1 while an analysis drives the motion, 0 without one; eased. */
   follow = 0;
   /** 1 while calmed, 0 otherwise; eased. */
@@ -219,7 +221,8 @@ export class MotionClock {
 
   step({ dt: rawDt, position, playing, reducedMotion, calm, track }: MotionInput) {
     const dt = Math.min(Math.max(rawDt, 0), MAX_FRAME_STEP);
-    // Reduced motion holds the background at the paused drift, as Kawarp's own clock did.
+    this.drift += ((playing ? 1 : 0) - this.drift) * ease(dt, PLAY_EASE);
+    // Reduced motion holds the background at the slow drift, as Kawarp's own clock did.
     this.play += ((playing && !reducedMotion ? 1 : 0) - this.play) * ease(dt, PLAY_EASE);
     this.follow += ((track ? 1 : 0) - this.follow) * ease(dt, FOLLOW_EASE);
     this.calm += ((calm ? 1 : 0) - this.calm) * ease(dt, CALM_EASE);
@@ -233,7 +236,7 @@ export class MotionClock {
 
     const musicRate = RATE_QUIET + (RATE_LOUD - RATE_QUIET) * this.energy;
     const playingRate = (RATE_UNANALYZED + (musicRate - RATE_UNANALYZED) * this.follow) * MOTION_INTENSITY;
-    this.rate = PAUSED_RATE + (playingRate - PAUSED_RATE) * moving;
+    this.rate = DRIFT_RATE * this.drift + (playingRate - DRIFT_RATE) * moving;
     this.time += dt * this.rate;
 
     this.scale = 1 + SCALE_PER_ENERGY * this.energy * MOTION_INTENSITY * moving * this.follow;

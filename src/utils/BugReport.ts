@@ -70,11 +70,17 @@ let settleUntil = 0;
 // reading Got a Bug? shouldn't watch the samples they came to report expire meanwhile.
 let panelOpenedAt: number | null = null;
 
+// On a whole second, so the first one sampled isn't cut short and counted as slow.
 const settle = () => {
-  settleUntil = performance.now() + SETTLE_MS;
+  settleUntil = Math.ceil((performance.now() + SETTLE_MS) / 1000) * 1000;
 };
 Global.Event.listen("page:open", settle);
 Global.Event.listen("playback:songchange", settle);
+// Paused lyrics stop drawing, so the second a pause cuts short says nothing about smoothness.
+Global.Event.listen("playback:playpause", () => {
+  if (samples[samples.length - 1]?.second === Math.floor(performance.now() / 1000)) samples.pop();
+  settle();
+});
 
 function lyricsOnScreen(): boolean {
   return (
@@ -96,7 +102,7 @@ onAnimationFrame((timestamp) => {
   }
   const gap = timestamp - lastFrame;
   lastFrame = timestamp;
-  if (!sampling || gap > IDLE_GAP_MS || timestamp < settleUntil) return;
+  if (!sampling || !SpotifyPlayer.IsPlaying || gap > IDLE_GAP_MS || timestamp < settleUntil) return;
   let current = samples[samples.length - 1];
   if (current?.second !== second) {
     current = { second, gaps: [] };
@@ -104,7 +110,8 @@ onAnimationFrame((timestamp) => {
     while (samples.length > 0 && second - samples[0].second >= SAMPLE_SECONDS) samples.shift();
   }
   current.gaps.push(gap);
-}, () => !!PageContainer?.isConnected);
+  // Only watches the frames others ask for.
+}, () => false);
 
 function describeSmoothness(): string {
   const cap = $animationFpsCapEnabled.get() ? `cap ${$animationFpsCap.get()} fps` : "no cap";
