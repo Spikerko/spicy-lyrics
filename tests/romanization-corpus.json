@@ -572,6 +572,30 @@
 			"lang": "ja",
 			"syllables": ["こっ", "ち ", "catch"],
 			"expected": ["Koc", "chi ", "catch"]
+		},
+		{
+			"id": "ja-emoji-run",
+			"lang": "ja",
+			"syllables": ["君", "🎵🎵", "の", "君", "を"],
+			"expected": ["Kimi", "🎵🎵 ", "no ", "kimi ", "o"]
+		},
+		{
+			"id": "ja-emoji-run-spaced",
+			"lang": "ja",
+			"syllables": ["君 ", "🎵🎵🎵 ", "の ", "君 ", "を"],
+			"expected": ["Kimi ", "🎵🎵🎵 ", "no ", "kimi ", "o"]
+		},
+		{
+			"id": "ja-emoji-flag",
+			"lang": "ja",
+			"syllables": ["君 ", "🇯🇵 ", "の ", "君 ", "を"],
+			"expected": ["Kimi ", "🇯🇵 ", "no ", "kimi ", "o"]
+		},
+		{
+			"id": "ja-rare-kanji-run",
+			"lang": "ja",
+			"syllables": ["君 ", "𠮷𠮷 ", "の ", "君 ", "を"],
+			"expected": ["Kimi ", "𠮷𠮷 ", "no ", "kimi ", "o"]
 		}
 	]
 }
