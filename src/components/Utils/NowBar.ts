@@ -389,13 +389,14 @@ function OpenNowBar(skipSaving: boolean = false) {
 
         // Smart shuffle has no player API, only Spotify's own button, which steps off -> shuffle ->
         // smart -> off. Clicking that button makes this one follow the same cycle; the player-state
-        // poll then updates the icon.
+        // poll then updates the icon. Looked up in the player controls only: elsewhere a label can
+        // hold a playlist's or an artist's name ("Play Shuffle Mix").
         const shuffleHandler = () => {
           if (!ShuffleControl) return;
 
-          const native = Array.from(
-            document.querySelectorAll<HTMLButtonElement>("button[aria-label*='huffle' i]")
-          ).find((b) => !b.closest("#SpicyLyricsPage"));
+          const native = document.querySelector<HTMLButtonElement>(
+            ":is([data-testid='player-controls'], .player-controls) button[aria-label*='huffle' i]"
+          );
           if (native) {
             native.click();
             return;
