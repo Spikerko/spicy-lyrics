@@ -101,6 +101,11 @@ const LOCAL_SOURCE_RECOVERY_STREAK = 3;
 // is trusted. One sample is noisy (sd ~80 ms), the median of a handful is not.
 const STATE_GAP_MAX_SAMPLES = 16;
 const STATE_GAP_MIN_SAMPLES = 3;
+// The largest gap (ms) taken for the state's own offset, which reached about 1.2 s
+// on local files. Right after a seek or a repeat the state is at the new position
+// while getPositionState can still report the old one for a few polls; that distance
+// isn't an offset, and correcting by it would put the clock back where it was.
+const STATE_GAP_MAX_MS = 1500;
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -258,13 +263,10 @@ export const requestPositionSync = () => {
             stateGap = null;
           } else {
             if (stateGap?.Epoch !== epoch) stateGap = { Epoch: epoch, Samples: [] };
-            if (
-              isPlaying &&
-              rawChangedSinceLastPoll &&
-              Number.isFinite(stateReading) &&
-              Number.isFinite(sampled)
-            ) {
-              stateGap.Samples.push(stateReading - sampled);
+            const gap = stateReading - sampled;
+            // Also false for a NaN, from a reading that isn't there.
+            if (isPlaying && rawChangedSinceLastPoll && Math.abs(gap) <= STATE_GAP_MAX_MS) {
+              stateGap.Samples.push(gap);
               if (stateGap.Samples.length > STATE_GAP_MAX_SAMPLES) stateGap.Samples.shift();
             }
           }
