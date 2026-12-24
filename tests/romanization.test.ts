@@ -133,3 +133,53 @@ describe("supplied romaji", () => {
     expect(line.TransliteratedText).toBe(expected);
   });
 });
+
+// Characters outside the basic plane (most emoji, rare kanji) are two UTF-16
+// units each. Several side by side must not cost the line any text.
+describe("characters outside the basic plane", () => {
+  const lines = [
+    "君🎵の君を",
+    "君🎵🎵の君を",
+    "君🎵🎵🎵の君を",
+    "🎵🎵君の名",
+    "君の名🎵🎵",
+    "🎵君の名🎵",
+    "👩\u200d👩\u200d👧君の名",
+    "👩\u200d👩\u200d👧👩\u200d👩\u200d👧君の名",
+    "🇯🇵君の名",
+    "👍🏽君の名",
+    "𠮷野家で",
+    "𠮷𠮷野家で",
+    "君🎵\ue000🎵の君を",
+  ];
+  test.each(lines)("the tokenizer covers %s", async (line) => {
+    const analyzer = await import("../src/utils/Lyrics/KuromojiAnalyzer.ts");
+    await analyzer.init();
+    const tokens: any[] = await analyzer.parse(line);
+    expect(tokens.map((t) => t.surface_form).join("")).toBe(line);
+  });
+
+  test.each([
+    [["君", "🎵", "の", "君", "を"], ["Kimi", "🎵 ", "no ", "kimi ", "o"]],
+    [["君", "🎵🎵", "の", "君", "を"], ["Kimi", "🎵🎵 ", "no ", "kimi ", "o"]],
+    [["君", "🎵", "🎵", "の", "君", "を"], ["Kimi", "🎵", "🎵 ", "no ", "kimi ", "o"]],
+    [["君", "🎵🎵🎵", "の", "君", "を"], ["Kimi", "🎵🎵🎵 ", "no ", "kimi ", "o"]],
+    [["🎵🎵", "君", "の", "名"], ["🎵🎵 ", "Kimi ", "no ", "na"]],
+    [["君", "の", "名", "🎵🎵"], ["Kimi ", "no ", "na", "🎵🎵"]],
+    [["君🎵🎵の君を"], ["Kimi🎵🎵 no kimi o"]],
+    [["👩\u200d👩\u200d👧", "君", "の", "名"], ["👩\u200d👩\u200d👧 ", "Kimi ", "no ", "na"]],
+    [["🇯🇵", "君", "の", "名"], ["🇯🇵 ", "Kimi ", "no ", "na"]],
+    [["👍🏽", "君", "の", "名"], ["👍🏽 ", "Kimi ", "no ", "na"]],
+    [["𠮷", "野", "家", "で"], ["𠮷 ", "no", "ya ", "de"]],
+    [["𠮷", "𠮷", "野", "家", "で"], ["𠮷", "𠮷 ", "no", "ya ", "de"]],
+  ])("%j", async (syllables, expected) => {
+    expect(await romanize(syllables)).toEqual(expected);
+  });
+
+  test("the previous spelling keeps the line too", async () => {
+    const legacy = await import("../src/utils/Lyrics/RomanizeJapaneseLineLegacy.ts");
+    const syllables = ["君", "🎵🎵", "の", "君", "を"].map((Text) => ({ Text, IsPartOfWord: true }));
+    expect(await legacy.RomanizeJapaneseLineLegacy(syllables)).toEqual(["kimi", "🎵🎵", "no", "kimi", "o"]);
+    expect(await legacy.RomanizeJapaneseTextLegacy("君🎵🎵の君を")).toBe("kimi 🎵🎵 no kimi o");
+  });
+});
