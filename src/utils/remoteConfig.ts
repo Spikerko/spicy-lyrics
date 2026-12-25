@@ -166,6 +166,9 @@ export const DEFAULT_REMOTE_CONFIG = {
     failBackoffBaseMs: 60000,
     failBackoffMaxMs: 1800000,
     skipCooldownMs: 1800000,
+    // After the page reloaded mid-check: the first wait, doubled each time in a row up to the max.
+    unfinishedBackoffBaseMs: 1800000,
+    unfinishedBackoffMaxMs: 86400000,
   },
   // Load Stats: where each server named in bproxy-route-region is. Served only, so none here.
   loadStats: {

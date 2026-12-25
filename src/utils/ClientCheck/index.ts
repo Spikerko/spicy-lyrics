@@ -11,6 +11,7 @@ import { Pane, PaneOp, paneSize } from "./pane.ts";
 
 const HEADER = "SL-ClientValidation";
 const PASS_KEY = "SpicyLyrics_cv_pass";
+const UNFINISHED_KEY = "SpicyLyrics_cv_unfinished";
 const COMPACT_BELOW_PX = 340;
 const FRESH_REJECT_WINDOW_MS = 120000;
 const MAX_REFUSALS = 2;
@@ -20,6 +21,7 @@ const ENABLED = true;
 
 type Headers = Record<string, string>;
 type Pass = { v: string; until: number; at: number };
+type Unfinished = { at: number; n: number };
 type Waiter = {
   done: (headers: Headers) => void;
   timer: ReturnType<typeof setTimeout> | null;
@@ -111,6 +113,33 @@ function validPass(): Pass | null {
   return pass && pass.until > Date.now() ? pass : null;
 }
 
+function readUnfinished(): Unfinished | null {
+  const raw = readStorage(UNFINISHED_KEY);
+  if (!raw) return null;
+  try {
+    const last = JSON.parse(raw) as Unfinished;
+    if (typeof last?.at !== "number" || typeof last.n !== "number") return null;
+    return last;
+  } catch {
+    return null;
+  }
+}
+
+// Every other cooldown lives in memory, so if the widget takes the page down, each load would start the check
+// and lose the page again. The record is written before the widget loads and cleared when the check ends; one
+// still here at startup means the page went away in between. Counted from that check, so restarting doesn't extend it.
+function resumeUnfinished(): void {
+  const last = readUnfinished();
+  if (!last) return;
+  const { unfinishedBackoffBaseMs, unfinishedBackoffMaxMs } = tuning();
+  const at = Math.min(last.at, Date.now());
+  blockedUntil = at + Math.min(unfinishedBackoffBaseMs * 2 ** (last.n - 1), unfinishedBackoffMaxMs);
+  lastIssue = [`page reloaded mid-check x${last.n}`, at];
+  logger.warn("The page reloaded before the last check finished", { times: last.n, waitMs: Math.max(0, blockedUntil - Date.now()) });
+}
+
+resumeUnfinished();
+
 const headersFor = (pass: Pass | null): Headers => (pass ? { [HEADER]: pass.v } : {});
 
 function lyricsHost(): HTMLElement | null {
@@ -131,6 +160,8 @@ function close(active: Run, headers: Headers = {}): void {
   endHold();
   if (active.timer) clearTimeout(active.timer);
   active.timer = null;
+  // A run that never loaded the widget says nothing about whether it's safe to load.
+  if (active.pane) writeStorage(UNFINISHED_KEY, null);
   active.pane?.destroy();
   active.pane = null;
   active.card?.destroy();
@@ -373,6 +404,7 @@ async function begin(active: Run): Promise<void> {
     close(active);
     return;
   }
+  writeStorage(UNFINISHED_KEY, JSON.stringify({ at: Date.now(), n: (readUnfinished()?.n ?? 0) + 1 }));
   active.pane = new Pane({ always: false, compact: false }, (op, data) => handle(active, op, data));
   active.pane.home(document);
   placePane(active);
