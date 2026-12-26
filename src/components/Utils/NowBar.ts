@@ -1537,6 +1537,13 @@ function UpdateNowBar(force = false) {
 
   // Avoid re-running if the artwork hasn't changed
   if (previousCoverArt === coverArt) {
+    // Skipped away and straight back: the other song's cover may still be loading, and
+    // would land over this one. Taking the token cancels it. Left alone when the pending
+    // update is for this same cover, so its crossfade still finishes.
+    const pendingToken = MediaImageContainer.getAttribute("data-update-token");
+    if (pendingToken && !pendingToken.endsWith(`:${coverArt}`)) {
+      MediaImageContainer.setAttribute("data-update-token", `${SpotifyPlayer.GetId() ?? ""}:${coverArt}`);
+    }
     // DOM can temporarily lose its background/classes between rapid updates/remounts.
     // If the cover is logically the same, restore the image without triggering animation.
     const fromImage = MediaImageContainer.querySelector<HTMLDivElement>(".fi_FromImage");

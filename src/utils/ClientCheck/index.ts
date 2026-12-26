@@ -49,6 +49,9 @@ let denied: { uri: string; sent: string | undefined } | undefined;
 let freshRejects = 0;
 let lastIssue: [string, number] | null = null;
 const holds: [number, number | null][] = [];
+// The pass, when localStorage refused it (usually full): kept for the session so
+// every song doesn't run the check again.
+let memoryPass: Pass | null = null;
 
 function noteIssue(reason: string): void {
   lastIssue = [reason, Date.now()];
@@ -78,16 +81,24 @@ function readStorage(key: string): string | null {
   }
 }
 
-function writeStorage(key: string, value: string | null): void {
+function writeStorage(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch (error) {
     logger.warn("Storage write failed", error);
+    return false;
   }
 }
 
+function clearPass(): void {
+  memoryPass = null;
+  writeStorage(PASS_KEY, null);
+}
+
 function readPass(): Pass | null {
+  if (memoryPass) return memoryPass;
   const raw = readStorage(PASS_KEY);
   if (!raw) return null;
   try {
@@ -99,11 +110,18 @@ function readPass(): Pass | null {
   }
 }
 
-function storePass(token: string): void {
+/** Returns false when the pass could only be kept in memory. */
+function storePass(token: string): boolean {
   const [, payload] = token.split(".");
   const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
   const now = Date.now();
-  writeStorage(PASS_KEY, JSON.stringify({ v: token, at: now, until: now + (claims.exp - claims.iat) * 1000 }));
+  const pass: Pass = { v: token, at: now, until: now + (claims.exp - claims.iat) * 1000 };
+  if (writeStorage(PASS_KEY, JSON.stringify(pass))) {
+    memoryPass = null;
+    return true;
+  }
+  memoryPass = pass;
+  return false;
 }
 
 function validPass(): Pass | null {
@@ -147,8 +165,11 @@ function armTimer(active: Run): void {
   active.timer = setTimeout(() => {
     active.timer = null;
     if (active.boxOpen || active.submitting) return;
-    if (!active.pane?.element.isConnected) close(active);
-    else if (active.front) fail(active, "timeout");
+    if (!active.pane?.element.isConnected) {
+      // Something outside Spicy Lyrics took the check's frame out of the page.
+      noteIssue("pane removed");
+      close(active);
+    } else if (active.front) fail(active, "timeout");
     else fallThrough(active, "timeout");
   }, tuning().runTimeoutMs);
 }
@@ -253,9 +274,11 @@ async function submit(active: Run, token: string): Promise<void> {
       onRefused(active, `intake ${res.status}${typeof body?.e === "string" ? ` ${body.e}` : ""}`);
       return;
     }
-    storePass(body.v);
-    logger.info("Intake issued a pass", { validForMs: (validPass()?.until ?? Date.now()) - Date.now() });
+    const saved = storePass(body.v);
+    logger.info("Intake issued a pass", { validForMs: (validPass()?.until ?? Date.now()) - Date.now(), saved });
     onPassed(active);
+    // After onPassed, which clears the last issue: the pass works, but only until Spotify restarts.
+    if (!saved) noteIssue("pass not saved");
   } catch (error) {
     logger.warn("Intake failed", error);
     if (run !== active) return;
@@ -470,7 +493,7 @@ export function NoteClientCheckDenied(uri: string, sent: Headers): void {
   if (!required()) return;
   const pass = readPass();
   if (sentPass !== undefined && pass?.v === sentPass) {
-    writeStorage(PASS_KEY, null);
+    clearPass();
     if (Date.now() - pass.at < FRESH_REJECT_WINDOW_MS && ++freshRejects > 1) {
       const { failBackoffBaseMs, failBackoffMaxMs } = tuning();
       fails += 1;

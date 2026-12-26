@@ -43,6 +43,11 @@ import Platform from "./components/Global/Platform.ts";
 import Session from "./components/Global/Session.ts";
 import { SpotifyPlayer } from "./components/Global/SpotifyPlayer.ts";
 import PageView, { GetPageRoot, PageContainer } from "./components/Pages/PageView.ts";
+import {
+  CancelMainViewScrollRestore,
+  RestoreMainViewScroll,
+  SaveMainViewScroll,
+} from "./utils/MainViewScroll.ts";
 import LoadFonts, { ApplyFontPixel } from "./components/Styling/Fonts.ts";
 import { Icons } from "./components/Styling/Icons.ts";
 import Fullscreen, { EnterSpicyLyricsFullscreen, ExitFullscreenElement } from "./components/Utils/Fullscreen.ts";
@@ -840,7 +845,9 @@ async function main() {
       );
     }
 
-    await PrefetchArtistImage();
+    // Not awaited: it waits on a Spotify request with no time limit, and the
+    // handlers below must not depend on it coming back.
+    void PrefetchArtistImage();
 
     window.addEventListener("online", () => {
       $lastFetchedUri.set(null);
@@ -859,7 +866,9 @@ async function main() {
       [key: string]: any;
     }
 
-    let lastLocation: Location | null = null;
+    // Seeded with where Spotify is now, so the first visit to the lyrics page
+    // also has a previous location whose scroll can be saved.
+    let lastLocation: Location | null = Spicetify.Platform.History?.location ?? null;
 
     async function loadPage(location: Location) {
       appLogger.debug("Handling route change", location.pathname);
@@ -867,12 +876,18 @@ async function main() {
       // previous location, not whatever was current when this call started.
       const previous = lastLocation;
       lastLocation = location;
+      CancelMainViewScrollRestore();
       if (location.pathname === "/SpicyLyrics") {
+        // Before Open: the page hides the main view's content, which drops its scroll position.
+        if (previous?.pathname !== "/SpicyLyrics") SaveMainViewScroll(previous, GetPageRoot());
         PageView.Open();
         if (button) button.Button.active = true;
       } else if (previous?.pathname === "/SpicyLyrics") {
         if (button) button.Button.active = false;
         await PageView.Destroy();
+        // Another navigation during the teardown owns the scroll position now.
+        if (lastLocation !== location) return;
+        RestoreMainViewScroll(location, GetPageRoot());
       }
     }
 

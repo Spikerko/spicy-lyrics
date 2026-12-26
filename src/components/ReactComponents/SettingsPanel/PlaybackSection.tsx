@@ -118,15 +118,14 @@ const groups: GroupDef[] = [
         id: "smoothScrolling",
         label: "Smooth Scrolling",
         description: "Glide from line to line instead of jumping.",
-        // Bloom brings its own scroll, whatever this is set to.
-        useDisabled: () =>
-          useStore($rendererVisualStyle) === "bloom" && "Bloom scrolls the lyrics its own way.",
-        Control: ({ disabled, label }) => (
+        useNote: () =>
+          useStore($rendererVisualStyle) === "bloom" &&
+          "With Bloom, turning this off brings back the ripple, where each line moves into place after the one above it.",
+        Control: ({ label }) => (
           <Toggle
             label={label}
             checked={useStore($smoothScrolling)}
             onChange={(v) => $smoothScrolling.set(v)}
-            disabled={disabled}
           />
         ),
       },

@@ -982,7 +982,7 @@
   gap: calc(var(--ViewSwitchSize) * 0.2);
 }
 
-#SpicyLyricsPage .ViewSwitch .ViewSwitchOption {
+#SpicyLyricsPage .ViewSwitch :is(.ViewSwitchOption, .ViewSwitchDJ) {
   display: block;
   width: var(--ViewSwitchSize);
   height: var(--ViewSwitchSize);
@@ -995,17 +995,35 @@
   transition: background-color 0.2s ease;
 }
 
-#SpicyLyricsPage .ViewSwitch .ViewSwitchOption:focus-visible {
+#SpicyLyricsPage .ViewSwitch :is(.ViewSwitchOption, .ViewSwitchDJ):focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
+/* The DJ's "switch it up" (DJJump.ts), between the two while the DJ plays. Greyed out while there's
+   nothing to jump to, as while the DJ is talking. */
+#SpicyLyricsPage .ViewSwitch .ViewSwitchDJ:disabled {
+  cursor: default;
+}
+
+#SpicyLyricsPage .ViewSwitch .ViewSwitchGlyph_DJ {
+  transition:
+    clip-path 250ms var(--ease-in-out),
+    opacity 0.2s ease,
+    color 0.2s ease;
+}
+
+#SpicyLyricsPage .ViewSwitch .ViewSwitchDJ:disabled ~ .ViewSwitchGlyph_DJ {
+  opacity: 0.35;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  #SpicyLyricsPage .ViewSwitch .ViewSwitchOption[aria-checked="false"]:hover {
+  #SpicyLyricsPage .ViewSwitch :is(.ViewSwitchOption[aria-checked="false"], .ViewSwitchDJ:enabled):hover {
     background: rgba(255, 255, 255, 0.12);
   }
 
-  #SpicyLyricsPage .ViewSwitch .ViewSwitchOption[aria-checked="false"]:hover ~ .ViewSwitchGlyph {
+  #SpicyLyricsPage .ViewSwitch .ViewSwitchOption[aria-checked="false"]:hover ~ .ViewSwitchGlyph,
+  #SpicyLyricsPage .ViewSwitch .ViewSwitchDJ:enabled:hover ~ .ViewSwitchGlyph_DJ {
     color: #fff;
   }
 
@@ -1035,11 +1053,13 @@
     opacity 0.2s ease;
 }
 
-#SpicyLyricsPage .ViewSwitch .ViewSwitchGlyph_Lyrics {
+/* Each plain layer shows only to one side of the disc: Lyrics (and the DJ's first copy) before it,
+   Queue (and the DJ's second copy) after it. */
+#SpicyLyricsPage .ViewSwitch :is(.ViewSwitchGlyph_Lyrics, .ViewSwitchGlyph_DJBefore) {
   clip-path: inset(0 100% 0 0);
 }
 
-#SpicyLyricsPage .ViewSwitch .ViewSwitchGlyph_Queue {
+#SpicyLyricsPage .ViewSwitch :is(.ViewSwitchGlyph_Queue, .ViewSwitchGlyph_DJAfter) {
   clip-path: inset(0 0 0 var(--ViewSwitchSize));
 }
 
@@ -1047,11 +1067,11 @@
   clip-path: inset(0 0 0 calc(100% - var(--ViewSwitchSize)) round calc(var(--ViewSwitchSize) / 2));
 }
 
-#SpicyLyricsPage .ViewSwitch[data-view="queue"] .ViewSwitchGlyph_Lyrics {
+#SpicyLyricsPage .ViewSwitch[data-view="queue"] :is(.ViewSwitchGlyph_Lyrics, .ViewSwitchGlyph_DJBefore) {
   clip-path: inset(0 var(--ViewSwitchSize) 0 0);
 }
 
-#SpicyLyricsPage .ViewSwitch[data-view="queue"] .ViewSwitchGlyph_Queue {
+#SpicyLyricsPage .ViewSwitch[data-view="queue"] :is(.ViewSwitchGlyph_Queue, .ViewSwitchGlyph_DJAfter) {
   clip-path: inset(0 0 0 100%);
 }
 

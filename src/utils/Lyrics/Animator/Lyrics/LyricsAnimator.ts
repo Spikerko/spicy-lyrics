@@ -561,7 +561,7 @@ function getLineSweep(lineEl: HTMLElement, words: SyllableLead[]): LineSweep | n
       tops.push(0);
       continue;
     }
-    const width = word.HTMLElement.offsetWidth;
+    let width = word.HTMLElement.offsetWidth;
     tops.push(word.HTMLElement.offsetTop);
     let letterX: number[] | null = null;
     let letterW: number[] | null = null;
@@ -575,6 +575,9 @@ function getLineSweep(lineEl: HTMLElement, words: SyllableLead[]): LineSweep | n
         letterW.push(lw);
         lx += lw;
       }
+      // A run that has wrapped (WrapWatch, .Wrapped) is narrower than its letters laid
+      // end to end, which is how the strip places them: the edge has to cross them all.
+      if (word.HTMLElement.classList.contains("Wrapped")) width = Math.max(width, lx);
     }
     if (!fontPx) fontPx = parseFloat(getComputedStyle(word.HTMLElement).fontSize) || 0;
     spans.push({
@@ -747,8 +750,10 @@ function stepRefreshedLetter(
   // Rounded first: a letter resting a hair off zero would otherwise keep a
   // translate3d(0em, 0em, 0), and its compositor layer, for good. Only at rest, so
   // a moving letter passing zero doesn't drop its layer and take it back.
-  const tx = x.toFixed(4);
-  const ty = y.toFixed(4);
+  // Thousandths of an em (about 0.06 px at full size): finer steps can't be seen and
+  // only cost a re-layerize each frame (see LIFT_EPSILON).
+  const tx = x.toFixed(3);
+  const ty = y.toFixed(3);
   const still = (x === 0 && y === 0) || (!moving && Number(tx) === 0 && Number(ty) === 0);
   setStyleIfChanged(letter.HTMLElement, "transform", still ? "none" : `translate3d(${tx}em, ${ty}em, 0)`);
   setStyleIfChanged(letter.HTMLElement, "scale", `${scale}`, moving ? 0.0005 : 0);
@@ -775,8 +780,18 @@ function promoteToGPU(el: HTMLElement): void {
 
 const _gpuPromotedLines = new WeakSet<HTMLElement>();
 
-// The largest rest offset (in --DefaultLyricsSize) a settled word's transform is cleared at.
-const PARK_OFFSET = 0.0005;
+/*
+ * How far (in --DefaultLyricsSize, so about 0.08 px at the full-size view and less in
+ * smaller ones) a word's lift must move before it's written again. In Spotify's
+ * Chromium any transform write, composited or not, makes Blink re-layerize the whole
+ * window that frame, several milliseconds with the queue panel open. A finer step only
+ * kept the spring's invisible tail writing every frame.
+ */
+const LIFT_EPSILON = 0.0015;
+
+// The largest rest offset (in --DefaultLyricsSize) a settled word's transform is
+// cleared at: one lift step, since a word left within it of zero is at rest there.
+const PARK_OFFSET = LIFT_EPSILON;
 
 // A settled line's words rest a few thousandths of a pixel off zero, and a
 // translate3d() keeps each of them on its own compositor layer until the line
@@ -1605,7 +1620,7 @@ export function Animate(position: number): void {
               word.HTMLElement,
               "transform",
               `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset}), 0)`,
-              0.0001,
+              LIFT_EPSILON,
               currentYOffset
             );
             if (!isLetterGroup) {
@@ -1721,7 +1736,7 @@ export function Animate(position: number): void {
               word.HTMLElement,
               "transform",
               `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset ?? 0}), 0)`,
-              0.0001,
+              LIFT_EPSILON,
               currentYOffset ?? 0
             ); // Use --DefaultLyricsSize
             setStyleIfChanged(word.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -1931,7 +1946,7 @@ export function Animate(position: number): void {
                   letter.HTMLElement,
                   "transform",
                   `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset * 2}), 0)`,
-                  0.0001,
+                  LIFT_EPSILON,
                   currentYOffset * 2
                 );
                 setStyleIfChanged(letter.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -1995,7 +2010,7 @@ export function Animate(position: number): void {
                   letter.HTMLElement,
                   "transform",
                   `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset * 2}), 0)`,
-                  0.0001,
+                  LIFT_EPSILON,
                   currentYOffset * 2
                 );
                 setStyleIfChanged(letter.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -2056,7 +2071,7 @@ export function Animate(position: number): void {
                   letter.HTMLElement,
                   "transform",
                   `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset * 2}), 0)`,
-                  0.0001,
+                  LIFT_EPSILON,
                   currentYOffset * 2
                 );
                 setStyleIfChanged(letter.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -2233,7 +2248,7 @@ export function Animate(position: number): void {
                 word.HTMLElement,
                 "transform",
                 `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset}), 0)`,
-                0.0001,
+                LIFT_EPSILON,
                 currentYOffset
               );
               setStyleIfChanged(word.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -2398,7 +2413,7 @@ export function Animate(position: number): void {
                 word.HTMLElement,
                 "transform",
                 `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset ?? 0}), 0)`,
-                0.0001,
+                LIFT_EPSILON,
                 currentYOffset ?? 0
               );
               setStyleIfChanged(word.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -2462,7 +2477,7 @@ export function Animate(position: number): void {
                   letter.HTMLElement,
                   "transform",
                   `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset * 2}), 0)`,
-                  0.0001,
+                  LIFT_EPSILON,
                   currentYOffset * 2
                 );
                 setStyleIfChanged(letter.HTMLElement, "scale", `${currentScale}`, 0.001);
@@ -2621,7 +2636,7 @@ export function Animate(position: number): void {
               dot.HTMLElement,
               "transform",
               `translate3d(0, calc(var(--DefaultLyricsSize) * ${currentYOffset ?? 0}), 0)`,
-              0.0001,
+              LIFT_EPSILON,
               currentYOffset ?? 0
             ); // Use --DefaultLyricsSize?
             setStyleIfChanged(dot.HTMLElement, "scale", `${currentScale}`, 0.001);

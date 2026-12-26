@@ -11,6 +11,7 @@ import { createTooltip } from "../../utils/tooltip.ts";
 import { CreateTextScroller, type TextScroller } from "../../utils/TextScroller.ts";
 import { RefreshSwitchClearance, WatchViewSwitch } from "../../utils/ViewSwitchClearance.ts";
 import { $showQueueWhenNoLyrics } from "../../utils/stores.ts";
+import { CanDJJump, DJJump, DJJumpLabel, IsDJSession, OnPlayerUpdate } from "./DJJump.ts";
 
 /*
  * The queue in Cinema View and fullscreen. It takes the lyrics column while it's open: the
@@ -85,6 +86,7 @@ let autoOpened = false;
 /** The song the user switched back to the lyrics on; it isn't opened for again. */
 let dismissedUri: string | null = null;
 let switchTooltips: { destroy?: () => void }[] = [];
+let stopDJWatch: (() => void) | null = null;
 /** Rows and section labels currently in the list, by key. */
 const nodes = new Map<string, HTMLElement>();
 /** The queue item a row stands for now. A kept row can stand for a new item with the same song. */
@@ -1596,9 +1598,9 @@ function DisarmClear() {
  * slides the plate and hands each glyph over at the same edge.
  */
 
-// The track in the knockout disc's units: two 48-unit buttons and the capsule's 0.2 gap.
+// The track in the knockout disc's units: 48-unit buttons with the capsule's 0.2 gap between them.
 const SWITCH_GAP = 9.6;
-const SWITCH_WIDTH = 48 * 2 + SWITCH_GAP;
+const TrackWidth = (slots: number) => 48 * slots + SWITCH_GAP * (slots - 1);
 
 const GlyphBody = (icon: string) => icon.match(/<svg[^>]*>([\s\S]*)<\/svg>/)?.[1] ?? "";
 const GlyphAt = (icon: string, x: number) =>
@@ -1606,47 +1608,34 @@ const GlyphAt = (icon: string, x: number) =>
 const Strokes = (body: string, color: string) =>
   `<g fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
 // The clip sits on an HTML box: on the <svg> itself Chrome clipped the disc against the wrong edges.
-const LayerSvg = (cls: string, body: string) =>
-  `<div class="ViewSwitchLayer ${cls}" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SWITCH_WIDTH} 48" overflow="visible">${body}</svg></div>`;
+const LayerSvg = (width: number, cls: string, body: string) =>
+  `<div class="ViewSwitchLayer ${cls}" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 48" overflow="visible">${body}</svg></div>`;
 // The plate bleeds past the box so the disc's edge is the clip's curve, not the plate's.
 const BLEED = 6;
-const Plate = (attrs: string) =>
-  `<rect x="${-BLEED}" y="${-BLEED}" width="${SWITCH_WIDTH + BLEED * 2}" height="${48 + BLEED * 2}" ${attrs}/>`;
+const Plate = (width: number, attrs: string) =>
+  `<rect x="${-BLEED}" y="${-BLEED}" width="${width + BLEED * 2}" height="${48 + BLEED * 2}" ${attrs}/>`;
+
+const SwitchOptions = () => [
+  ...(viewSwitch?.querySelectorAll<HTMLButtonElement>(".ViewSwitchOption") ?? []),
+];
+
+function PickView(view: string | undefined) {
+  // The user's choice from here on: kept through the next song, and not reopened for this one.
+  if (view !== "queue" && open && noLyricsUri) dismissedUri = noLyricsUri;
+  autoOpened = false;
+  if (view === "queue") OpenQueue();
+  else CloseQueue();
+}
 
 function BuildSwitch(doc: Document): HTMLElement {
   const root = doc.createElement("div");
   root.className = "ViewSwitch";
-  const lyrics = GlyphAt(Icons.Lyrics, 0);
-  const queue = GlyphAt(Icons.Queue, 48 + SWITCH_GAP);
-  const mask = `SL_ViewSwitchMask_${Math.random().toString(36).slice(2, 8)}`;
   // Seats on either side of the track: the scroll-to-active button while it is shown
   // (ScrollToActiveLine.ts), and the romanization toggle while the lyrics can be romanized.
-  root.innerHTML = `<div class="ViewSwitchSeat ViewSwitchSeat_Scroll"></div><div class="ViewSwitchTrack" role="radiogroup" aria-label="Show"><button type="button" class="ViewSwitchOption" role="radio" data-view="lyrics" aria-label="Lyrics"></button><button type="button" class="ViewSwitchOption" role="radio" data-view="queue" aria-label="Queue"></button>${LayerSvg(
-    "ViewSwitchGlyph ViewSwitchGlyph_Lyrics",
-    Strokes(lyrics, "currentColor")
-  )}${LayerSvg("ViewSwitchGlyph ViewSwitchGlyph_Queue", Strokes(queue, "currentColor"))}${LayerSvg(
-    "ViewSwitchThumb",
-    `<mask id="${mask}" maskUnits="userSpaceOnUse" x="${-BLEED}" y="${-BLEED}" width="${SWITCH_WIDTH + BLEED * 2}" height="${48 + BLEED * 2}">${Plate(`fill="#fff"`)}${Strokes(lyrics + queue, "#000")}</mask>${Plate(`fill="#fff" mask="url(#${mask})"`)}`
-  )}</div><div class="ViewSwitchSeat ViewSwitchSeat_Romanize"></div>`;
+  root.innerHTML = `<div class="ViewSwitchSeat ViewSwitchSeat_Scroll"></div><div class="ViewSwitchTrack" role="radiogroup" aria-label="Show"></div><div class="ViewSwitchSeat ViewSwitchSeat_Romanize"></div>`;
 
-  const options = [...root.querySelectorAll<HTMLButtonElement>(".ViewSwitchOption")];
-  const pick = (view: string | undefined) => {
-    // The user's choice from here on: kept through the next song, and not reopened for this one.
-    if (view !== "queue" && open && noLyricsUri) dismissedUri = noLyricsUri;
-    autoOpened = false;
-    if (view === "queue") OpenQueue();
-    else CloseQueue();
-  };
-  for (const option of options) {
-    option.addEventListener("click", () => pick(option.dataset.view));
-    const tip = createTooltip(option, {
-      ...(Spicetify as any).TippyProps,
-      placement: "top",
-      content: option.getAttribute("aria-label"),
-    });
-    if (tip) switchTooltips.push(tip);
-  }
-  // A radio group: arrows move the choice, Tab leaves the group. The seat's button is outside it.
+  // A radio group: arrows move the choice, Tab leaves the group. The seat's button is outside it,
+  // and so, for the arrows, is the DJ button between the two.
   root.addEventListener("keydown", (event) => {
     const step = ({ ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 } as Record<string, number>)[
       event.key
@@ -1657,13 +1646,96 @@ function BuildSwitch(doc: Document): HTMLElement {
     }
     event.preventDefault();
     event.stopPropagation();
+    const options = SwitchOptions();
     const at = options.findIndex((o) => o.getAttribute("aria-checked") === "true");
     const next = options[Math.min(options.length - 1, Math.max(0, at + step))];
-    pick(next.dataset.view);
+    PickView(next.dataset.view);
     next.focus({ preventScroll: true });
   });
   root.addEventListener("click", ReleasePointerFocus);
   return root;
+}
+
+/*
+ * The track's buttons and layers. With the DJ playing, a third button sits between Lyrics and
+ * Queue. It is an action, not a view, so the disc never rests on it, only passes over it: its glyph
+ * is cut out of the plate like the others, and drawn plain twice, once clipped to the part of the
+ * track before the disc and once to the part after it (QueueView.css), so it shows wherever the
+ * disc isn't.
+ */
+function FillTrack(withDJ: boolean) {
+  const track = viewSwitch?.querySelector<HTMLElement>(".ViewSwitchTrack");
+  if (!viewSwitch || !track) return;
+  for (const tip of switchTooltips) tip.destroy?.();
+  switchTooltips = [];
+
+  const width = TrackWidth(withDJ ? 3 : 2);
+  const lyrics = GlyphAt(Icons.Lyrics, 0);
+  const queue = GlyphAt(Icons.Queue, width - 48);
+  const dj = withDJ ? GlyphAt(Icons.DJ, 48 + SWITCH_GAP) : "";
+  const mask = `SL_ViewSwitchMask_${Math.random().toString(36).slice(2, 8)}`;
+  const djLayers = withDJ
+    ? LayerSvg(width, "ViewSwitchGlyph_DJ ViewSwitchGlyph_DJBefore", Strokes(dj, "currentColor")) +
+      LayerSvg(width, "ViewSwitchGlyph_DJ ViewSwitchGlyph_DJAfter", Strokes(dj, "currentColor"))
+    : "";
+  track.innerHTML = `<button type="button" class="ViewSwitchOption" role="radio" data-view="lyrics" aria-label="Lyrics"></button>${
+    withDJ ? `<button type="button" class="ViewSwitchDJ"></button>` : ""
+  }<button type="button" class="ViewSwitchOption" role="radio" data-view="queue" aria-label="Queue"></button>${LayerSvg(
+    width,
+    "ViewSwitchGlyph ViewSwitchGlyph_Lyrics",
+    Strokes(lyrics, "currentColor")
+  )}${LayerSvg(width, "ViewSwitchGlyph ViewSwitchGlyph_Queue", Strokes(queue, "currentColor"))}${djLayers}${LayerSvg(
+    width,
+    "ViewSwitchThumb",
+    `<mask id="${mask}" maskUnits="userSpaceOnUse" x="${-BLEED}" y="${-BLEED}" width="${width + BLEED * 2}" height="${48 + BLEED * 2}">${Plate(width, `fill="#fff"`)}${Strokes(lyrics + dj + queue, "#000")}</mask>${Plate(width, `fill="#fff" mask="url(#${mask})"`)}`
+  )}`;
+  viewSwitch.classList.toggle("HasDJ", withDJ);
+
+  const tooltip = (button: HTMLElement, content: string) => {
+    const tip = createTooltip(button, {
+      ...(Spicetify as any).TippyProps,
+      placement: "top",
+      content,
+    });
+    if (tip) switchTooltips.push(tip);
+  };
+  for (const option of SwitchOptions()) {
+    option.addEventListener("click", () => PickView(option.dataset.view));
+    tooltip(option, option.getAttribute("aria-label") ?? "");
+  }
+  const djButton = track.querySelector<HTMLButtonElement>(".ViewSwitchDJ");
+  if (djButton) {
+    const label = DJJumpLabel();
+    djButton.setAttribute("aria-label", label);
+    djButton.addEventListener("click", () => {
+      // Pressed again before the DJ has answered, it would skip twice.
+      djButton.disabled = true;
+      // A player update normally re-enables it. When the jump fails, or no update
+      // follows, it's synced again here so it can't stay greyed out.
+      void DJJump().then((sent) => {
+        if (!sent) SyncDJButton();
+        else setTimeout(SyncDJButton, DJ_RESYNC_MS);
+      });
+    });
+    tooltip(djButton, label);
+  }
+  SyncToggle();
+  SyncDJButton();
+}
+
+/** How long after a sent jump the DJ button re-checks itself if no player update has. */
+const DJ_RESYNC_MS = 5000;
+
+/** Adds or removes the DJ button as a DJ session starts or ends, and enables it while there's a jump. */
+function SyncDJButton() {
+  if (!viewSwitch) return;
+  const inSession = IsDJSession();
+  if (inSession !== viewSwitch.classList.contains("HasDJ")) {
+    FillTrack(inSession);
+    return;
+  }
+  const button = viewSwitch.querySelector<HTMLButtonElement>(".ViewSwitchDJ");
+  if (button) button.disabled = !CanDJJump();
 }
 
 /**
@@ -1685,7 +1757,8 @@ export function SyncViewSwitch() {
   // Start in the state the other controls are in, so it doesn't fade on its own when it mounts.
   const controls = box.querySelector<HTMLElement>(".NowBar .Header .MediaBox")?.dataset.controls;
   if (controls) viewSwitch.dataset.controls = controls;
-  SyncToggle();
+  FillTrack(IsDJSession());
+  stopDJWatch = OnPlayerUpdate(SyncDJButton);
   box.appendChild(viewSwitch);
   // What shares its corner steps aside while it shows (ViewSwitchClearance.ts).
   WatchViewSwitch(viewSwitch);
@@ -1710,6 +1783,8 @@ function RemoveSwitch(announce = true) {
   if (!viewSwitch) return;
   for (const tip of switchTooltips) tip.destroy?.();
   switchTooltips = [];
+  stopDJWatch?.();
+  stopDJWatch = null;
   WatchViewSwitch(null);
   viewSwitch.remove();
   viewSwitch = null;

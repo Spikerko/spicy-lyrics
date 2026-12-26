@@ -3,6 +3,7 @@ import { ArabicPersianRegex } from "../../../Addons.ts";
 import { IdleEmphasisLyricsScale } from "../../Animator/Shared.ts";
 import { ConvertTime } from "../../ConvertTime.ts";
 import { CurrentLineLyricsObject, LyricsObject } from "../../lyrics.ts";
+import { WatchWrap } from "./WrapWatch.ts";
 
 // Read when the lyrics are built, so a style change applies on the rebuild.
 const getSubstractions = () => ({
@@ -83,6 +84,9 @@ export function createFlameGroup(startTime: number, endTime: number): FlameGroup
   };
 }
 
+// Where a held syllable may wrap: after a hyphen, dash or space.
+const BREAK_AFTER = /^[\s\-\u2010-\u2015]$/u;
+
 export default function Emphasize(
   letters: Array<string>,
   applyTo: HTMLElement,
@@ -104,6 +108,13 @@ export default function Emphasize(
   const word = applyTo;
   const Letters: LetterData[] = [];
   const FlameOffset = flameGroup?.Letters.length ?? 0;
+  // A held syllable can be a whole run ("ooh-ooh-ooh-…") wider than the line, and a row of
+  // letters has nowhere to break. Its letters go in chunks that end at each hyphen or space,
+  // so the group wraps there, and only when it doesn't fit (see .Chunked in Mixed.css).
+  // Two breaks at least: a run, not an ordinary "oh-oh" or "watch this", which can't outgrow
+  // the line and keeps its usual markup and scale origin.
+  const chunked = letters.slice(0, -1).filter((letter) => BREAK_AFTER.test(letter)).length >= 2;
+  let chunk: HTMLElement | null = null;
 
   letters.forEach((letter, index) => {
     const letterElem = document.createElement("span");
@@ -157,10 +168,24 @@ export default function Emphasize(
       letterElem.style.transform = `translateY(calc(var(--DefaultLyricsSize) * 0.02))`;
     }
 
-    word.appendChild(letterElem);
+    if (chunked) {
+      if (!chunk) {
+        chunk = document.createElement("span");
+        chunk.className = "letterChunk";
+        word.appendChild(chunk);
+      }
+      chunk.appendChild(letterElem);
+      if (BREAK_AFTER.test(letter)) chunk = null;
+    } else {
+      word.appendChild(letterElem);
+    }
   });
 
   word.classList.add("letterGroup");
+  if (chunked) {
+    word.classList.add("Chunked");
+    WatchWrap(word);
+  }
   flameGroup?.Letters.push(...Letters);
 
   const mcont = isBgWord
