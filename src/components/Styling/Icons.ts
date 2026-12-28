@@ -172,6 +172,9 @@ export const Icons = {
     `<path d="M3.5 6h8.5"/><path d="M3.5 12h8.5"/><path d="M3.5 18h17"/><path d="M16 4.5v7l5-3.5z"/>`
   ),
   // A stack of lyric sheets: the local TTML files this panel manages.
+  DropFile: Line(
+    `<path d="M12 3.5V15"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 16v2A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-2"/>`
+  ),
   LyricsManager: Line(
     `<path d="M8.5 3H17a2.5 2.5 0 0 1 2.5 2.5v11"/><rect x="4" y="7.5" width="11" height="13.5" rx="2.5"/><path d="M7.5 12.5h4"/><path d="M7.5 16.5h4"/>`
   ),

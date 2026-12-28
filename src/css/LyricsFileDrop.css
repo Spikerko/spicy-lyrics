@@ -1,0 +1,79 @@
+/* Shown over the open lyrics view while a file is dragged over the window (LyricsFileDrop.ts).
+   A flat scrim, not a blurred one: the lyrics underneath repaint every frame. */
+#SpicyLyricsPage > .LyricsDropHint {
+  position: absolute;
+  inset: 0;
+  /* Over everything in the page, view controls (101) included. */
+  z-index: 110;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-6);
+  box-sizing: border-box;
+  /* An image rather than a color: themes clear background colors inside the sidebar. */
+  background-image: linear-gradient(rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.78));
+  color: var(--color-text-primary);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    display var(--dur-fast) allow-discrete;
+}
+
+#SpicyLyricsPage > .LyricsDropHint.Shown {
+  display: flex;
+  opacity: 1;
+}
+
+@starting-style {
+  #SpicyLyricsPage > .LyricsDropHint.Shown {
+    opacity: 0;
+  }
+}
+
+#SpicyLyricsPage > .LyricsDropHint svg {
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-2);
+}
+
+#SpicyLyricsPage > .LyricsDropHint .DropHintTitle {
+  font-size: 1.5rem;
+  font-weight: var(--w-semibold);
+  line-height: 1.25;
+}
+
+#SpicyLyricsPage > .LyricsDropHint .DropHintSong {
+  max-width: min(100%, 32rem);
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  font-weight: var(--w-medium);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sidebar card and a small popup: the one line that matters. */
+@container (max-width: 480px) or (max-height: 320px) {
+  #SpicyLyricsPage > .LyricsDropHint {
+    padding: var(--space-3);
+  }
+
+  #SpicyLyricsPage > .LyricsDropHint svg {
+    width: 28px;
+    height: 28px;
+    margin-bottom: var(--space-1);
+  }
+
+  #SpicyLyricsPage > .LyricsDropHint .DropHintTitle {
+    font-size: 1rem;
+  }
+
+  #SpicyLyricsPage > .LyricsDropHint .DropHintSong {
+    display: none;
+  }
+}

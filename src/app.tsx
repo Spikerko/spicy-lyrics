@@ -70,9 +70,11 @@ import "./css/PopupDock.css";
 import "./css/PortraitFullscreen.css";
 import "./css/PlayerBelowCover.css";
 import "./css/GroupedViewControls.css";
+import "./css/LyricsFileDrop.css";
 import { showUpdatedDialog } from "./components/ReactComponents/UpdateDialog.tsx";
 import { IsPIP, OpenPopupLyrics, ClosePopupLyrics } from "./components/Utils/PopupLyrics.ts";
 import { GetNPVCardElement, GetNPVElement, GetNPVObserverRoot, initNPVLyrics } from "./components/Utils/NPVLyrics.ts";
+import { InitLyricsFileDrop } from "./components/Utils/LyricsFileDrop.ts";
 import { syncNPVCanvasMarks } from "./utils/npvCanvasMarks.ts";
 import ReactDOM from "react-dom/client";
 import { runThemeMatcher } from "./utils/themeMatcher.ts";
@@ -1159,6 +1161,8 @@ async function main() {
   );
 
   initNPVLyrics();
+
+  InitLyricsFileDrop();
 
   Hometinue();
 
