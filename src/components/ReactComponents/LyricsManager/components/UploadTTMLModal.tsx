@@ -1,20 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
-import { toast } from "sonner";
 import { SpotifyPlayer } from "../../../../components/Global/SpotifyPlayer";
-import fetchLyrics from "../../../../utils/Lyrics/fetchLyrics";
-import ApplyLyrics from "../../../../utils/Lyrics/Global/Applyer";
-import { lrcToTtml } from "../../../../utils/Lyrics/lrc/toTtml";
-import { ParseTTML } from "../../../../utils/Lyrics/manager/parseTTML";
-import { ProcessLyrics } from "../../../../utils/Lyrics/ProcessLyrics";
-import { $currentLyricsData, $ttmlUploadMode } from "../../../../utils/stores";
-import { LocalLyricsManager } from "../../../../utils/Lyrics/manager";
+import { UploadLyricsFile, type UploadMode } from "../../../../utils/Lyrics/manager/uploadLyricsFile";
+import { $ttmlUploadMode } from "../../../../utils/stores";
 import { ArrowLeftIcon, ClockIcon, DatabaseIcon, SpinnerIcon, UploadIcon } from "./Icons";
-import Logger from "../../../../utils/Logger.ts";
-
-const uploadLogger = new Logger("TTML Upload");
-
-type UploadMode = "persistent" | "temporary";
 
 type UploadTTMLModalProps = {
   onBack: () => void;
@@ -59,78 +48,12 @@ export default function UploadTTMLModal({ onBack, onDone }: UploadTTMLModalProps
     (file: File | null | undefined) => {
       if (!file || uploadingRef.current) return;
 
-      // `accept` only filters the picker — drag & drop and paste bypass it.
-      const fileName = file.name.toLowerCase();
-      const isLrc = fileName.endsWith(".lrc");
-      if (!isLrc && !fileName.endsWith(".ttml")) {
-        toast.error("Only .ttml and .lrc files are supported.", { duration: 5000 });
-        return;
-      }
-
-      const uri = SpotifyPlayer.GetUri();
-      if (!uri) {
-        toast.error("No track is currently playing.", { duration: 5000 });
-        return;
-      }
-
       const uploadMode = modeRef.current;
       setUploading(true);
-
-      const reader = new FileReader();
-      reader.onerror = () => {
-        toast.error("Error reading lyrics file.", { duration: 5000 });
-        setUploading(false);
-      };
-      reader.onload = async (e) => {
-        try {
-          const text = e.target?.result as string;
-          // From here on an LRC is TTML: the DB, download and the renderer see no difference.
-          const ttml = isLrc ? lrcToTtml(text) : text;
-          if (ttml === null) {
-            toast.error("No timed lines found in this .lrc file.", { duration: 5000 });
-            setUploading(false);
-            return;
-          }
-
-          if (uploadMode === "persistent") {
-            await LocalLyricsManager.put(uri, ttml);
-            $currentLyricsData.set("");
-            setTimeout(() => {
-              fetchLyrics(uri).then(ApplyLyrics);
-            }, 25);
-            toast.success("TTML saved to Local DB!", { duration: 5000 });
-            onDone("persistent");
-          } else {
-            const result = ParseTTML(ttml);
-            if (!result) {
-              toast.error("Failed to parse TTML.", { duration: 5000 });
-              setUploading(false);
-              return;
-            }
-            // The source rides along so a spelling change can romanize it again (fetchLyrics).
-            const dataToSave = { ...result, uri, temporaryUpload: true, uploadedTTML: ttml };
-            await ProcessLyrics(dataToSave);
-            $currentLyricsData.set(JSON.stringify(dataToSave));
-            setTimeout(() => {
-              fetchLyrics(uri)
-                .then((lyrics) => {
-                  ApplyLyrics(lyrics);
-                  toast.success("Lyrics Parsed and Applied!", { duration: 5000 });
-                })
-                .catch((err) => {
-                  toast.error("Error applying lyrics", { duration: 5000 });
-                  uploadLogger.error("Error applying lyrics", err);
-                });
-            }, 25);
-            onDone("temporary");
-          }
-        } catch (err) {
-          toast.error("Upload failed.", { duration: 5000 });
-          uploadLogger.error("TTML upload error", err);
-          setUploading(false);
-        }
-      };
-      reader.readAsText(file);
+      UploadLyricsFile(file, uploadMode).then((uploaded) => {
+        if (uploaded) onDone(uploadMode);
+        else setUploading(false);
+      });
     },
     [onDone]
   );

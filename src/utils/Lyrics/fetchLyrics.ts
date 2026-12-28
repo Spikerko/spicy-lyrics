@@ -144,7 +144,8 @@ export function GetLyricsAnswer(uri: string | undefined): LyricsAnswer | null {
  */
 export function HoldsTemporaryUpload(uri: string | undefined): boolean {
   const saved = $currentLyricsData.get();
-  if (!uri || !saved.startsWith("{")) return false;
+  // The text check spares parsing the song's whole lyrics on every fetch.
+  if (!uri || !saved.startsWith("{") || !saved.includes('"temporaryUpload":true')) return false;
   try {
     const data = JSON.parse(saved);
     return data?.temporaryUpload === true && data.uri === uri;
@@ -160,25 +161,41 @@ export function HoldsTemporaryUpload(uri: string | undefined): boolean {
  */
 let latestRequestedUri: string | null = null;
 
-/**
- * True when the fetch for `uri` has been overtaken and its result must not be
- * shown: a newer fetch for a different track was started, or the player has
- * already moved on. Presenting it would paint the previous track's lyrics — or
- * its "no lyrics" notice — over the track now playing, and stamp
- * `$currentLyricsData` with the wrong track's payload.
- */
-function isStaleFetch(uri: string): boolean {
+/** True when a newer fetch for a different track was started, or the player has moved on. */
+function isSkippedPast(uri: string): boolean {
   if (latestRequestedUri !== null && latestRequestedUri !== uri) return true;
   const currentUri = SpotifyPlayer.GetUri();
   return currentUri != null && currentUri !== uri;
 }
 
 /**
- * Hide the loader on behalf of the fetch for `uri` — unless that fetch has been
- * overtaken, in which case the loader belongs to the newer fetch.
+ * True when the fetch for `uri` has been overtaken and its result must not be
+ * shown: the track was skipped past, or a "Just once" upload for it landed while
+ * the fetch was running. Presenting it would paint the previous track's lyrics —
+ * or its "no lyrics" notice — over the track now playing, or the song's normal
+ * lyrics over the upload, and stamp `$currentLyricsData` with the wrong payload.
+ */
+function isStaleFetch(uri: string): boolean {
+  return isSkippedPast(uri) || HoldsTemporaryUpload(uri);
+}
+
+/**
+ * Hide the loader on behalf of the fetch for `uri` — unless the track was skipped
+ * past, in which case the loader belongs to the newer fetch.
  */
 function hideLoaderFor(uri: string): void {
-  if (!isStaleFetch(uri)) HideLoaderContainer();
+  if (!isSkippedPast(uri)) HideLoaderContainer();
+}
+
+/**
+ * Shows a "Just once" upload already held in `$currentLyricsData` without a fetch,
+ * for when one for the same track is still running and would turn a second away.
+ * The running one sees the upload (isStaleFetch) and drops its own answer.
+ */
+export function PresentTemporaryUpload(uri: string, lyrics: object): FetchLyricsResult {
+  lastAnswer = { uri, from: "already loaded" };
+  if (PageContainer) presentLyrics(lyrics);
+  return [lyrics, 200, uri];
 }
 
 /**
@@ -244,6 +261,8 @@ async function fetchLyricsFor(uri: string): Promise<FetchLyricsResult> {
     // Lyrics from the API carried the winter question already; anything else asks it alone.
     // No result means nothing was looked up (no lyrics page open, or skipped past), so nothing asks.
     if (result && latestRequestedUri === uri) void EnsureWinterTrack(uri);
+    // An upload landed meanwhile and is on screen already; its own result is the one to keep.
+    if (result && !(result[0] as any)?.temporaryUpload && HoldsTemporaryUpload(uri)) return null;
     // Stamp the result with the uri it was requested for, so a late arrival can
     // be told apart from a result for the track that's playing now.
     return result ? [result[0], result[1], uri] : null;
@@ -319,8 +338,8 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
   // Check if there's already data in localStorage
   const savedLyricsData = $currentLyricsData.get();
 
-  // Dev builds always refetch, except for an upload that nothing could refetch.
-  if (savedLyricsData && (!isDev || HoldsTemporaryUpload(uri)) && !IsClientCheckRecheck(uri)) {
+  // Dev builds and client rechecks always refetch, except for an upload that nothing could refetch.
+  if (savedLyricsData && (HoldsTemporaryUpload(uri) || (!isDev && !IsClientCheckRecheck(uri)))) {
     try {
       if (savedLyricsData.startsWith("NO_LYRICS:")) {
         // Sentinel format is `NO_LYRICS:<uri>`. The uri itself contains colons,
@@ -346,7 +365,7 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
             if (reparsed) {
               const refreshed = { ...reparsed, uri, temporaryUpload: true, uploadedTTML: lyricsData.uploadedTTML };
               await ProcessLyrics(refreshed);
-              if (isStaleFetch(uri)) return [refreshed, 200];
+              if (isSkippedPast(uri)) return [refreshed, 200];
               // Something saved meanwhile (another upload) is newer, so answer with that. Its own
               // fetch was turned away while this one held the in-flight lock.
               if ($currentLyricsData.get() !== savedLyricsData) return runFetchLyrics(uri);
@@ -362,6 +381,8 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
       }
     } catch (error) {
       lyricsCacheLogger.error("Error parsing saved lyrics data", error);
+      // Unusable, and an upload left here would hold off the lyrics fetched below.
+      $currentLyricsData.set("");
       $currentlyFetching.set(false);
       hideLoaderFor(uri);
     }
