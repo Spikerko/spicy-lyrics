@@ -3,6 +3,8 @@ import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 const URI = "spotify:track:clock";
 const DURATION = 200_000;
 const POLL_MS = 16;
+let contentType = "track";
+let offset = 0;
 
 mock.module("../src/components/Global/SpotifyPlayer.ts", () => ({
   SpotifyPlayer: {
@@ -10,10 +12,10 @@ mock.module("../src/components/Global/SpotifyPlayer.ts", () => ({
     GetUri: () => URI,
     GetId: () => "clock",
     GetDuration: () => DURATION,
-    GetContentType: () => "track",
+    GetContentType: () => contentType,
   },
 }));
-mock.module("../src/utils/songOffsets.ts", () => ({ lyricsOffsetMs: () => 0 }));
+mock.module("../src/utils/songOffsets.ts", () => ({ lyricsOffsetMs: () => offset }));
 mock.module("../src/utils/Logger.ts", () => ({
   default: class {
     warn() {}
@@ -45,7 +47,7 @@ beforeAll(() => {
   }) as unknown as typeof setTimeout;
   (globalThis as any).Spicetify = {
     Platform: { PlaybackAPI: { _isLocal: true }, PlayerAPI: player },
-    Player: { isPlaying: () => true },
+    Player: { isPlaying: () => true, getProgress: () => -1 },
   };
 });
 afterAll(() => {
@@ -112,4 +114,23 @@ test("a stall in steady playback keeps to the audio, not the state's own offset"
   const progress = await run(1000);
 
   expect(Math.abs(progress - LEAD - (stuck + (now - stuckAt)))).toBeLessThan(50);
+});
+
+test.each([
+  ["an episode follows the synced clock and the lyrics offset", "episode", true],
+  ["an ad keeps the player's own position", "ad", false],
+])("%s", async (_name, type, synced) => {
+  contentType = type;
+  offset = 500;
+  try {
+    seekState(30_000);
+    audio = playingFrom(30_000);
+    const progress = await run(1000);
+
+    if (synced) expect(Math.abs(progress - LEAD + offset - audio())).toBeLessThan(50);
+    else expect(progress).toBe(-1);
+  } finally {
+    contentType = "track";
+    offset = 0;
+  }
 });

@@ -446,7 +446,9 @@ export const requestPositionSync = () => {
 };
 
 export default function GetProgress() {
-  if (SpotifyPlayer.GetContentType() !== "track") {
+  // Episodes can have uploaded lyrics, so they need the synced clock and the offsets too.
+  const contentType = SpotifyPlayer.GetContentType();
+  if (contentType !== "track" && contentType !== "episode") {
     return Spicetify.Player.getProgress();
   }
 

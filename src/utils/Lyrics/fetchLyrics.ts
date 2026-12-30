@@ -317,12 +317,11 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
     return ["unknown-track", 400];
   }
 
+  // Files imported to Spotify's library play as episodes, so an episode is only turned
+  // away once it turns out to have no uploaded lyrics (below the Local DB read).
   const contentType = SpotifyPlayer.GetContentType();
-  if (contentType !== "track") {
+  if (contentType !== "track" && contentType !== "episode") {
     $currentlyFetching.set(false);
-    if (contentType === "episode") {
-      return ["episode-track", 400];
-    }
     return ["unknown-track", 400];
   }
 
@@ -409,6 +408,12 @@ async function runFetchLyrics(uri: string): Promise<[object | string, number] | 
   if (uri.startsWith("spotify:local:")) {
     $currentlyFetching.set(false);
     return ["local-track", 400];
+  }
+
+  // Same for episodes: only uploaded lyrics can exist for them.
+  if (contentType === "episode") {
+    $currentlyFetching.set(false);
+    return ["episode-track", 400];
   }
 
   if (LyricsStore) {

@@ -71,8 +71,8 @@ const NOTICES: Record<string, NoticeCopy> = {
     body: "Lyrics only work on regular audio tracks for now. Switch this song to its audio version to see them.",
   },
   "episode-track": {
-    title: "Podcast episodes don't have lyrics",
-    body: "Spicy Lyrics only shows lyrics for songs. Podcast episodes aren't supported.",
+    title: "No lyrics for podcasts or imported files",
+    body: "We can't look these up online. You can add your own lyrics as a TTML file from the Local Lyrics DB.",
   },
   "mixed-track": {
     title: "Video podcasts don't have lyrics",
