@@ -1,5 +1,5 @@
 import { FlowWideWordGroups } from "./Applyer/Utils/FlowWideWordGroups.ts";
-import { KernSyllableSeams } from "./Applyer/Utils/KernSyllableSeams.ts";
+import { KernSyllableSeams, RedoSeamKerning } from "./Applyer/Utils/KernSyllableSeams.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -509,9 +509,13 @@ class LyricsVirtualizer {
         if (wrapper) wrapper.style.paddingBottom = `${gap}px`;
       }
     }
-    // A word may now be too wide for its row, or fit it again. Rows off screen are
-    // judged when they next mount.
-    if (this._virtualContainer) FlowWideWordGroups(this._virtualContainer);
+    // A word may now be too wide for its row, or fit it again. Another font or weight
+    // (ratio 1) also kerns differently; the margins are in em, so a size change keeps
+    // them. Rows off screen are redone when they next mount.
+    if (this._virtualContainer) {
+      if (ratio === 1) RedoSeamKerning(this._virtualContainer);
+      else FlowWideWordGroups(this._virtualContainer);
+    }
     this._remeasureVisible();
   }
 

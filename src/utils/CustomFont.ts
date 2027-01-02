@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import { RedoSeamKerning } from "./Lyrics/Applyer/Utils/KernSyllableSeams.ts";
 import { $customFont, $customFontFamily, $skipSpicyFont } from "./stores.ts";
 
 // The picked font file lives in its own small database, apart from the lyrics one
@@ -27,6 +28,8 @@ function register(face: FontFace, data: ArrayBuffer) {
   if (activeFace) document.fonts.delete(activeFace);
   document.fonts.add(face);
   activeFace = face;
+  // A face that is already loaded raises no loading event of its own.
+  RedoSeamKerning(document.body);
 }
 
 async function makeFace(data: ArrayBuffer) {

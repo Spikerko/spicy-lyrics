@@ -12,6 +12,9 @@ const REFERENCE_PX = 100;
 const MAX_KERN = 0.3;
 const widths = new Map<string, number>();
 let context: CanvasRenderingContext2D | null = null;
+// Raised when the fonts change, so rows that already have their margins get new ones.
+let generation = 0;
+const watchedDocuments = new WeakSet<Document>();
 
 function measure(font: string, text: string): number {
   const key = `${font}\u0000${text}`;
@@ -55,9 +58,31 @@ function runsIn(root: HTMLElement): HTMLElement[][] {
 
 const pendingFonts = new WeakSet<HTMLElement>();
 
+// A width only holds for the font that was there when it was taken. Before the lyrics
+// font's stylesheet arrives, document.fonts.check() passes and the canvas measures a
+// fallback, so neither a width nor a margin made from it may outlive a change of fonts.
+export const RedoSeamKerning = (root: HTMLElement) => {
+  generation += 1;
+  widths.clear();
+  context = null;
+  KernSyllableSeams(root);
+  // Which words are too wide for their row was judged in the old font too.
+  if (root.isConnected) FlowWideWordGroups(root);
+};
+
+function watchFonts(doc: Document) {
+  if (watchedDocuments.has(doc)) return;
+  watchedDocuments.add(doc);
+  doc.fonts.addEventListener("loadingdone", () => RedoSeamKerning(doc.body));
+}
+
 export const KernSyllableSeams = (root: HTMLElement) => {
   if (!root.isConnected) return;
-  const runs = runsIn(root).filter((run) => run.length > 1 && run[0].dataset.seamsKerned !== "1");
+  // Before the first measurement, so no load can go unnoticed.
+  watchFonts(document);
+  watchFonts(root.ownerDocument);
+  const mark = String(generation);
+  const runs = runsIn(root).filter((run) => run.length > 1 && run[0].dataset.seamsKerned !== mark);
   if (runs.length === 0) return;
 
   // A font still loading measures as its fallback; wait for it once.
@@ -80,7 +105,7 @@ export const KernSyllableSeams = (root: HTMLElement) => {
   }
 
   for (const run of runs) {
-    run[0].dataset.seamsKerned = "1";
+    run[0].dataset.seamsKerned = mark;
     for (let i = 0; i < run.length - 1; i++) {
       const before = run[i];
       const after = run[i + 1];
